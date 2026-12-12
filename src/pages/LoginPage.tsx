@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
 import type { AuthUser } from '../types.ts';
 import { ChessKidLogo } from '../components/ChessKidLogo.tsx';
+import { MiniBoardPreview } from '../components/MiniBoardPreview.tsx';
 import { playSound } from '../chess/sounds.ts';
 
 interface LoginPageProps {
   soundMuted: boolean;
+  allowSignups?: boolean;
   onAuthSuccess: (user: AuthUser) => void;
   onNavigate: (path: string) => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   soundMuted,
+  allowSignups = true,
   onAuthSuccess,
   onNavigate,
 }) => {
@@ -23,7 +26,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const effectiveTab = allowSignups ? activeTab : 'login';
+
   const handleTabChange = (tab: 'login' | 'signup') => {
+    if (tab === 'signup' && !allowSignups) return;
     playSound('ui-click', soundMuted);
     setActiveTab(tab);
     setError('');
@@ -59,6 +65,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!allowSignups) return;
     playSound('ui-click', soundMuted);
     setError('');
     setSubmitting(true);
@@ -90,11 +97,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl animate-page-enter">
         {/* Left showcase panel */}
-        <div className="relative flex flex-col justify-between p-8 bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-800">
-          <div className="space-y-6">
+        <div className="relative flex flex-col justify-between p-6 sm:p-8 bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-800">
+          <div className="space-y-5">
             <ChessKidLogo size="lg" />
             <div className="space-y-3">
-              <h1 className="text-3xl font-bold text-white leading-tight [text-wrap:balance]">
+              <h1 className="text-2xl sm:text-3xl font-bold text-white leading-tight [text-wrap:balance]">
                 Master the board, one move at a time.
               </h1>
               <p className="text-sm text-slate-400 leading-relaxed">
@@ -105,16 +112,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           </div>
 
-          <div className="mt-8 rounded-xl overflow-hidden border border-slate-800 bg-slate-900">
-            <img
-              src="/chesskid-og.jpg"
-              alt="ChessKid tournament chessboard preview"
-              referrerPolicy="no-referrer"
-              className="w-full h-44 object-cover"
-            />
+          <div className="mt-6 flex justify-center">
+            <MiniBoardPreview className="w-full max-w-[260px]" />
           </div>
 
-          <div className="mt-6 flex items-center gap-2 text-xs text-slate-400">
+          <div className="mt-5 flex items-center gap-2 text-xs text-slate-400">
             <span>AI Opponent</span>
             <span aria-hidden="true">·</span>
             <span>Local Hotseat</span>
@@ -124,14 +126,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         </div>
 
         {/* Right authentication form */}
-        <div className="p-8 sm:p-10 flex flex-col justify-center">
+        <div className="p-6 sm:p-10 flex flex-col justify-center">
           <div className="flex p-1 bg-slate-800/80 rounded-xl mb-6">
             <button
               id="login-tab-btn"
               type="button"
               onClick={() => handleTabChange('login')}
-              className={`flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                activeTab === 'login'
+              className={`flex-1 min-h-[44px] py-2 text-sm font-semibold rounded-lg transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                effectiveTab === 'login'
                   ? 'bg-emerald-500 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white'
               }`}
@@ -141,16 +143,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <button
               id="signup-tab-btn"
               type="button"
+              disabled={!allowSignups}
               onClick={() => handleTabChange('signup')}
-              className={`flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                activeTab === 'signup'
-                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:text-white'
+              className={`flex-1 min-h-[44px] py-2 text-sm font-semibold rounded-lg transition-all duration-150 whitespace-nowrap ${
+                !allowSignups
+                  ? 'text-slate-500 cursor-not-allowed'
+                  : effectiveTab === 'signup'
+                    ? 'bg-emerald-500 text-slate-950 shadow-sm cursor-pointer'
+                    : 'text-slate-300 hover:text-white cursor-pointer'
               }`}
             >
               Create Account
             </button>
           </div>
+
+          {!allowSignups && (
+            <div className="mb-5 bg-amber-500/10 text-amber-200 px-4 py-3 rounded-xl border border-amber-500/30 text-xs">
+              New player registration is currently paused by an administrator.
+            </div>
+          )}
 
           {error && (
             <div
@@ -162,7 +173,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           )}
 
-          {activeTab === 'login' ? (
+          {effectiveTab === 'login' ? (
             <form
               id="login-form"
               onSubmit={handleLoginSubmit}
@@ -182,7 +193,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   value={loginUsername}
                   onChange={(e) => setLoginUsername(e.target.value)}
                   placeholder="Enter your username"
-                  className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
                   required
                 />
               </div>
@@ -199,14 +210,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
                   required
                 />
               </div>
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 px-4 py-2.5 font-semibold text-slate-950 bg-emerald-500 hover:bg-emerald-400 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[44px] mt-2 px-4 py-2.5 font-semibold text-slate-950 bg-emerald-500 hover:bg-emerald-400 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
               >
                 {submitting ? 'Signing In...' : 'Sign In'}
               </button>
@@ -231,7 +242,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   value={signupUsername}
                   onChange={(e) => setSignupUsername(e.target.value)}
                   placeholder="Choose a player name"
-                  className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
                   required
                 />
               </div>
@@ -248,7 +259,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   value={signupEmail}
                   onChange={(e) => setSignupEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
                   required
                 />
               </div>
@@ -265,29 +276,33 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   value={signupPassword}
                   onChange={(e) => setSignupPassword(e.target.value)}
                   placeholder="Create a password"
-                  className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition-shadow"
                   required
                 />
               </div>
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 px-4 py-2.5 font-semibold text-slate-950 bg-emerald-500 hover:bg-emerald-400 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[44px] mt-2 px-4 py-2.5 font-semibold text-slate-950 bg-emerald-500 hover:bg-emerald-400 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
               >
                 {submitting ? 'Creating Account...' : 'Create Account'}
               </button>
             </form>
           )}
 
-          <div className="mt-8 pt-6 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-            <span>New to ChessKid? Create a free account above.</span>
+          <div className="mt-8 pt-6 border-t border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-400">
+            <span>
+              {allowSignups
+                ? 'New to ChessKid? Create a free account above.'
+                : 'Existing players can sign in above.'}
+            </span>
             <button
               type="button"
               onClick={() => {
                 playSound('ui-click', soundMuted);
-                onNavigate('/admin/login');
+                onNavigate('/admin');
               }}
-              className="text-slate-300 hover:text-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-2 text-slate-300 hover:text-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
             >
               Admin Sign In
             </button>

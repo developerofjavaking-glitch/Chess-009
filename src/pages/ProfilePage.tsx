@@ -40,7 +40,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const totalMatches = stats.win + stats.loss + stats.draw;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 animate-page-enter">
+    <div className="max-w-4xl mx-auto space-y-6 pb-16 md:pb-0 animate-page-enter">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-white">{username}</h1>
@@ -54,7 +54,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             playSound('ui-click', soundMuted);
             onNavigate('/game?mode=ai');
           }}
-          className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
         >
           <i className="fa-solid fa-chess mr-2" />
           Start New Match

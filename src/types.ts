@@ -21,7 +21,33 @@ export interface AdminUserItem {
   id: number;
   username: string;
   email: string;
+  suspended: boolean;
   formattedDate: string;
+  stats: UserStats;
+  totalGames: number;
+}
+
+export interface AdminMatchItem {
+  id: number;
+  userId: number;
+  username: string;
+  opponentType: 'ai' | 'human';
+  result: 'win' | 'loss' | 'draw';
+  movesHistory: string;
+  moveCount: number;
+  formattedDate: string;
+}
+
+export type AIDifficulty = 'casual' | 'balanced' | 'tactical';
+
+export interface AppSettings {
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  allowSignups: boolean;
+  aiModeEnabled: boolean;
+  hotseatModeEnabled: boolean;
+  aiDifficulty: AIDifficulty;
+  announcement: string;
 }
 
 export type GameMode = 'ai' | 'hotseat';

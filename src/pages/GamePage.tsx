@@ -4,45 +4,79 @@ import type {
   MoveOutcome,
   PieceCode,
   PieceColor,
+  PieceType,
   PromotionPiece,
   SquareCoord,
 } from '../chess/gameLogic.ts';
 import { findBestAIMove } from '../chess/gameAi.ts';
 import { playSound } from '../chess/sounds.ts';
-import type { GameMode, GameResult } from '../types.ts';
+import { ChessPiece, PIECE_VALUES } from '../components/ChessPiece.tsx';
+import type { AIDifficulty, GameMode, GameResult } from '../types.ts';
 
 interface GamePageProps {
   mode: GameMode;
+  aiDifficulty: AIDifficulty;
+  aiModeEnabled: boolean;
+  hotseatModeEnabled: boolean;
   soundMuted: boolean;
   onToggleSound: () => void;
   onNavigate: (path: string, stateMessage?: string) => void;
 }
 
-const PIECE_ICON_MAP: Record<PieceCode, string> = {
-  wK: 'fa-chess-king',
-  wQ: 'fa-chess-queen',
-  wR: 'fa-chess-rook',
-  wB: 'fa-chess-bishop',
-  wN: 'fa-chess-knight',
-  wP: 'fa-chess-pawn',
-  bK: 'fa-chess-king',
-  bQ: 'fa-chess-queen',
-  bR: 'fa-chess-rook',
-  bB: 'fa-chess-bishop',
-  bN: 'fa-chess-knight',
-  bP: 'fa-chess-pawn',
-};
+interface LastMoveInfo {
+  from: SquareCoord;
+  to: SquareCoord;
+  captured: boolean;
+}
+
+interface GameSnapshot {
+  logic: GameLogic;
+  lastMove: LastMoveInfo | null;
+  moveTokens: string[];
+  isInCheck: boolean;
+}
 
 const PROMOTION_PIECES: PromotionPiece[] = ['Q', 'R', 'B', 'N'];
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
+function formatDuration(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function computeMaterialTotals(board: (PieceCode | null)[][]): {
+  white: number;
+  black: number;
+} {
+  let white = 0;
+  let black = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const piece = board[r][c];
+      if (!piece) continue;
+      const value = PIECE_VALUES[piece.charAt(1) as PieceType] || 0;
+      if (piece.startsWith('w')) {
+        white += value;
+      } else {
+        black += value;
+      }
+    }
+  }
+  return { white, black };
+}
+
 export const GamePage: React.FC<GamePageProps> = ({
   mode,
+  aiDifficulty,
+  aiModeEnabled,
+  hotseatModeEnabled,
   soundMuted,
   onToggleSound,
   onNavigate,
 }) => {
   const logicRef = useRef<GameLogic>(new GameLogic());
+  const snapshotsRef = useRef<GameSnapshot[]>([]);
   const aiTimerRef = useRef<number | null>(null);
   const moveListEndRef = useRef<HTMLDivElement | null>(null);
   const soundMutedRef = useRef(soundMuted);
@@ -53,17 +87,16 @@ export const GamePage: React.FC<GamePageProps> = ({
     null
   );
   const [validMoves, setValidMoves] = useState<SquareCoord[]>([]);
-  const [lastMove, setLastMove] = useState<{
-    from: SquareCoord;
-    to: SquareCoord;
-    captured: boolean;
-  } | null>(null);
+  const [lastMove, setLastMove] = useState<LastMoveInfo | null>(null);
   const [statusText, setStatusText] = useState<string>("White's Turn");
   const [isInCheck, setIsInCheck] = useState(false);
   const [isGameOver, setIsGameOver] = useState(false);
   const [gameResult, setGameResult] = useState<GameResult>('draw');
   const [moveTokens, setMoveTokens] = useState<string[]>([]);
   const [isAiThinking, setIsAiThinking] = useState(false);
+  const [isFlipped, setIsFlipped] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [confirmResign, setConfirmResign] = useState(false);
   const [pendingPromotion, setPendingPromotion] = useState<{
     fromRow: number;
     fromCol: number;
@@ -82,6 +115,7 @@ export const GamePage: React.FC<GamePageProps> = ({
 
   useEffect(() => {
     logicRef.current.resetGame();
+    snapshotsRef.current = [];
     setSelectedSquare(null);
     setValidMoves([]);
     setLastMove(null);
@@ -91,6 +125,8 @@ export const GamePage: React.FC<GamePageProps> = ({
     setMoveTokens([]);
     setMoveCount(0);
     setIsAiThinking(false);
+    setElapsedSeconds(0);
+    setConfirmResign(false);
     setPendingPromotion(null);
     playSound('game-start', soundMutedRef.current);
 
@@ -100,7 +136,18 @@ export const GamePage: React.FC<GamePageProps> = ({
   }, [mode]);
 
   useEffect(() => {
-    moveListEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (isGameOver || moveTokens.length === 0) return;
+    const interval = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isGameOver, moveTokens.length > 0]);
+
+  useEffect(() => {
+    moveListEndRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+    });
   }, [moveTokens.length]);
 
   const playOutcomeSound = (outcome: MoveOutcome) => {
@@ -142,6 +189,14 @@ export const GamePage: React.FC<GamePageProps> = ({
     promotionPiece: PromotionPiece | null = null
   ): boolean => {
     const logic = logicRef.current;
+
+    const preMoveSnapshot: GameSnapshot = {
+      logic: logic.clone(),
+      lastMove,
+      moveTokens: [...moveTokens],
+      isInCheck,
+    };
+
     const outcome = logic.makeMove(
       fromRow,
       fromCol,
@@ -154,16 +209,22 @@ export const GamePage: React.FC<GamePageProps> = ({
       return false;
     }
 
+    snapshotsRef.current.push(preMoveSnapshot);
+    setConfirmResign(false);
     playOutcomeSound(outcome);
-    setLastMove({
+
+    const nextLastMove: LastMoveInfo = {
       from: { row: fromRow, col: fromCol },
       to: { row: toRow, col: toCol },
       captured: outcome.captured,
-    });
-    setMoveTokens((prev) => [
-      ...prev,
+    };
+    const nextTokens = [
+      ...moveTokens,
       formatMoveToken(fromRow, fromCol, toRow, toCol, promotionPiece),
-    ]);
+    ];
+
+    setLastMove(nextLastMove);
+    setMoveTokens(nextTokens);
     setMoveCount((c) => c + 1);
     setStatusText(logic.gameStatus);
     setIsInCheck(outcome.inCheck);
@@ -180,7 +241,13 @@ export const GamePage: React.FC<GamePageProps> = ({
       setIsAiThinking(true);
       clearAiTimer();
       aiTimerRef.current = window.setTimeout(() => {
-        const aiMove = findBestAIMove(logic);
+        const aiPreSnapshot: GameSnapshot = {
+          logic: logic.clone(),
+          lastMove: nextLastMove,
+          moveTokens: [...nextTokens],
+          isInCheck: outcome.inCheck,
+        };
+        const aiMove = findBestAIMove(logic, aiDifficulty);
         if (aiMove) {
           const movingPiece = logic.getPieceAt(
             aiMove.from.row,
@@ -200,6 +267,7 @@ export const GamePage: React.FC<GamePageProps> = ({
             aiPromo
           );
           if (aiOutcome.success) {
+            snapshotsRef.current.push(aiPreSnapshot);
             playOutcomeSound(aiOutcome);
             setLastMove({
               from: { row: aiMove.from.row, col: aiMove.from.col },
@@ -227,7 +295,7 @@ export const GamePage: React.FC<GamePageProps> = ({
         }
         setIsAiThinking(false);
         aiTimerRef.current = null;
-      }, 500);
+      }, 450);
     }
 
     return true;
@@ -267,6 +335,7 @@ export const GamePage: React.FC<GamePageProps> = ({
         logic.getPieceColor(targetPiece) === logic.currentPlayer &&
         !(fromRow === toRow && fromCol === toCol)
       ) {
+        playSound('ui-click', soundMuted);
         setSelectedSquare({ row: toRow, col: toCol });
         setValidMoves(logic.getValidMoves(toRow, toCol));
       } else {
@@ -330,10 +399,34 @@ export const GamePage: React.FC<GamePageProps> = ({
     attemptMoveOrSelect(fromRow, fromCol, toRow, toCol);
   };
 
+  const handleUndoMove = () => {
+    if (isAiThinking || isGameOver || pendingPromotion) return;
+    const stepsToUndo = mode === 'ai' ? 2 : 1;
+    if (snapshotsRef.current.length < stepsToUndo) return;
+
+    playSound('ui-click', soundMuted);
+    let targetSnapshot: GameSnapshot | undefined;
+    for (let i = 0; i < stepsToUndo; i++) {
+      targetSnapshot = snapshotsRef.current.pop();
+    }
+    if (!targetSnapshot) return;
+
+    logicRef.current = targetSnapshot.logic.clone();
+    setLastMove(targetSnapshot.lastMove);
+    setMoveTokens(targetSnapshot.moveTokens);
+    setStatusText(logicRef.current.gameStatus);
+    setIsInCheck(targetSnapshot.isInCheck);
+    setSelectedSquare(null);
+    setValidMoves([]);
+    setConfirmResign(false);
+    setMoveCount((c) => c + 1);
+  };
+
   const handleNewGame = () => {
     playSound('ui-click', soundMuted);
     clearAiTimer();
     logicRef.current.resetGame();
+    snapshotsRef.current = [];
     setSelectedSquare(null);
     setValidMoves([]);
     setLastMove(null);
@@ -343,6 +436,8 @@ export const GamePage: React.FC<GamePageProps> = ({
     setMoveTokens([]);
     setMoveCount(0);
     setIsAiThinking(false);
+    setElapsedSeconds(0);
+    setConfirmResign(false);
     setPendingPromotion(null);
     playSound('game-start', soundMuted);
   };
@@ -350,6 +445,12 @@ export const GamePage: React.FC<GamePageProps> = ({
   const handleResign = () => {
     const logic = logicRef.current;
     if (logic.isGameOver || isAiThinking) return;
+    if (!confirmResign) {
+      playSound('ui-click', soundMuted);
+      setConfirmResign(true);
+      return;
+    }
+
     playSound('ui-click', soundMuted);
     clearAiTimer();
     logic.isGameOver = true;
@@ -360,6 +461,7 @@ export const GamePage: React.FC<GamePageProps> = ({
     setSelectedSquare(null);
     setValidMoves([]);
     setIsAiThinking(false);
+    setConfirmResign(false);
     setIsGameOver(true);
     setGameResult(resigningColor === 'white' ? 'loss' : 'win');
   };
@@ -391,12 +493,51 @@ export const GamePage: React.FC<GamePageProps> = ({
     }
   };
 
+  const isModePaused =
+    (mode === 'ai' && !aiModeEnabled) ||
+    (mode === 'hotseat' && !hotseatModeEnabled);
+
+  if (isModePaused) {
+    return (
+      <div className="max-w-lg mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 text-center space-y-4 pb-16 md:pb-8 animate-page-enter">
+        <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-xl">
+          <i className="fa-solid fa-pause" />
+        </div>
+        <h1 className="text-xl font-bold text-white">
+          {mode === 'ai' ? 'Robot Mode Paused' : 'Human Mode Paused'}
+        </h1>
+        <p className="text-sm text-slate-400">
+          This game mode is currently paused by the administrator.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            playSound('ui-click', soundMuted);
+            onNavigate('/');
+          }}
+          className="min-h-[44px] px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm rounded-xl transition-colors cursor-pointer"
+        >
+          Back to Arena
+        </button>
+      </div>
+    );
+  }
+
   const board = logicRef.current.boardState;
   const checkedKingPos = isInCheck
     ? logicRef.current.findKing(logicRef.current.currentPlayer)
     : null;
   const capturedByWhite = logicRef.current.capturedPieces.white;
   const capturedByBlack = logicRef.current.capturedPieces.black;
+  const material = computeMaterialTotals(board);
+  const whiteAdvantage = material.white - material.black;
+  const blackAdvantage = material.black - material.white;
+
+  const canUndo =
+    !isAiThinking &&
+    !isGameOver &&
+    !pendingPromotion &&
+    snapshotsRef.current.length >= (mode === 'ai' ? 2 : 1);
 
   const movePairs: { turn: number; white: string; black?: string }[] = [];
   for (let i = 0; i < moveTokens.length; i += 2) {
@@ -407,183 +548,315 @@ export const GamePage: React.FC<GamePageProps> = ({
     });
   }
 
-  return (
-    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8 animate-page-enter">
-      {/* Tournament Chessboard */}
-      <div className="w-full max-w-[440px] md:max-w-[580px] bg-slate-900 border border-slate-800 p-3 sm:p-4 rounded-2xl shadow-2xl">
-        {/* Opponent bar */}
-        <div className="flex items-center justify-between px-1 pb-3 text-xs text-slate-300">
-          <div className="flex items-center gap-2 font-medium">
-            <i
-              className={`fa-solid ${
-                mode === 'ai' ? 'fa-robot text-emerald-400' : 'fa-user text-sky-400'
-              }`}
-            />
-            <span>{mode === 'ai' ? 'ChessKid Bot (Black)' : 'Player 2 (Black)'}</span>
-            {isAiThinking && (
-              <span className="text-amber-300 font-notation">Thinking...</span>
-            )}
-          </div>
-          <div className="flex items-center gap-1 min-h-5">
-            {capturedByBlack.map((p, idx) => (
-              <i
-                key={`${p}-${idx}`}
-                className={`fa-solid ${PIECE_ICON_MAP[p]} text-xs text-slate-200`}
-              />
-            ))}
-          </div>
-        </div>
+  const rowIndices = isFlipped
+    ? [7, 6, 5, 4, 3, 2, 1, 0]
+    : [0, 1, 2, 3, 4, 5, 6, 7];
+  const colIndices = isFlipped
+    ? [7, 6, 5, 4, 3, 2, 1, 0]
+    : [0, 1, 2, 3, 4, 5, 6, 7];
 
-        {/* 8x8 Grid */}
-        <div
-          id="chessboard"
-          className={`grid grid-cols-8 grid-rows-8 w-full aspect-square rounded-lg overflow-hidden border border-slate-700 ${
-            isAiThinking ? 'pointer-events-none' : ''
-          }`}
-        >
-          {board.map((rowArr, row) =>
-            rowArr.map((piece, col) => {
-              const isLight = (row + col) % 2 === 0;
-              const isSelected =
-                selectedSquare?.row === row && selectedSquare?.col === col;
-              const isValidMove = validMoves.some(
-                (m) => m.row === row && m.col === col
-              );
-              const isCaptureTarget = isValidMove && Boolean(piece);
-              const isLastFrom =
-                lastMove?.from.row === row && lastMove?.from.col === col;
-              const isLastTo =
-                lastMove?.to.row === row && lastMove?.to.col === col;
-              const isCheckedKing =
-                checkedKingPos?.row === row && checkedKingPos?.col === col;
-              const isFriendly =
-                Boolean(piece) &&
-                logicRef.current.getPieceColor(piece) ===
-                  logicRef.current.currentPlayer;
+  const topColor: PieceColor = isFlipped ? 'white' : 'black';
+  const bottomColor: PieceColor = isFlipped ? 'black' : 'white';
 
-              let squareBg = isLight ? 'bg-[#e2e8f0]' : 'bg-[#2f6b55]';
-              if (isLastFrom || isLastTo) {
-                squareBg = isLight ? 'bg-[#fde68a]' : 'bg-[#b4832c]';
-              }
-              if (isSelected) {
-                squareBg = 'bg-[#d97706]';
-              }
+  const renderPlayerBar = (sideColor: PieceColor) => {
+    const isWhiteSide = sideColor === 'white';
+    const isTurn = !isGameOver && logicRef.current.currentPlayer === sideColor;
+    const captured = isWhiteSide ? capturedByWhite : capturedByBlack;
+    const lead = isWhiteSide ? whiteAdvantage : blackAdvantage;
 
-              return (
-                <div
-                  key={`${row}-${col}`}
-                  onClick={() => handleSquareClick(row, col)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => handleDrop(e, row, col)}
-                  className={`relative flex items-center justify-center w-full h-full aspect-square transition-colors duration-150 ${squareBg} ${
-                    isCaptureTarget ? 'ring-4 ring-inset ring-red-500/80' : ''
-                  }`}
-                >
-                  {isCheckedKing && (
-                    <span className="absolute inset-1 rounded-full bg-red-500/45 ring-2 ring-red-400 animate-check-glow pointer-events-none" />
-                  )}
+    const label =
+      mode === 'ai'
+        ? isWhiteSide
+          ? 'You (White)'
+          : 'ChessKid Bot (Black)'
+        : isWhiteSide
+          ? 'Player 1 (White)'
+          : 'Player 2 (Black)';
 
-                  {isLastTo && lastMove?.captured && (
-                    <span
-                      key={`cap-${moveCount}`}
-                      className="absolute inset-2 rounded-full border-2 border-amber-300 animate-capture-ripple pointer-events-none"
-                    />
-                  )}
-
-                  {/* Coordinate labels on edge squares */}
-                  {col === 0 && (
-                    <span
-                      className={`absolute top-0.5 left-1 text-[10px] font-notation leading-none pointer-events-none ${
-                        isLight ? 'text-slate-700' : 'text-emerald-100/80'
-                      }`}
-                    >
-                      {8 - row}
-                    </span>
-                  )}
-                  {row === 7 && (
-                    <span
-                      className={`absolute bottom-0.5 right-1 text-[10px] font-notation leading-none pointer-events-none ${
-                        isLight ? 'text-slate-700' : 'text-emerald-100/80'
-                      }`}
-                    >
-                      {FILES[col]}
-                    </span>
-                  )}
-
-                  {piece && (
-                    <div
-                      key={isLastTo ? `arrived-${moveCount}` : `${row}-${col}`}
-                      draggable={isFriendly && !isGameOver && !isAiThinking}
-                      onDragStart={(e) => handleDragStart(e, row, col)}
-                      className={`relative z-10 flex items-center justify-center w-full h-full ${
-                        isLastTo ? 'animate-piece-arrive' : ''
-                      }`}
-                    >
-                      <i
-                        className={`fa-solid ${PIECE_ICON_MAP[piece]} text-3xl sm:text-4xl md:text-5xl cursor-pointer transition-transform duration-150 hover:scale-105 ${
-                          piece.startsWith('w')
-                            ? 'text-white drop-shadow-[0_2px_3px_rgba(15,23,42,0.85)]'
-                            : 'text-slate-900 drop-shadow-[0_1px_2px_rgba(255,255,255,0.35)]'
-                        }`}
-                      />
-                    </div>
-                  )}
-
-                  {isValidMove && !piece && (
-                    <div className="relative z-10 w-1/3 h-1/3 rounded-full bg-slate-950/35 pointer-events-none" />
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Player bar */}
-        <div className="flex items-center justify-between px-1 pt-3 text-xs text-slate-300">
-          <div className="flex items-center gap-2 font-medium">
-            <i className="fa-solid fa-chess-king text-white" />
-            <span>{mode === 'ai' ? 'You (White)' : 'Player 1 (White)'}</span>
-          </div>
-          <div className="flex items-center gap-1 min-h-5">
-            {capturedByWhite.map((p, idx) => (
-              <i
-                key={`${p}-${idx}`}
-                className={`fa-solid ${PIECE_ICON_MAP[p]} text-xs text-slate-400`}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Match Sidebar */}
-      <div className="w-full lg:w-88 bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-5">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div>
-            <h2 className="text-xl font-bold text-white">Match Control</h2>
-            <p className="text-xs text-slate-400">
-              {mode === 'ai' ? 'Robot Match' : 'Hotseat Match'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+    return (
+      <div
+        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-colors ${
+          isTurn
+            ? 'bg-slate-800/90 border-emerald-500/45'
+            : 'bg-slate-950/60 border-slate-800/90'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+              isWhiteSide
+                ? 'bg-slate-100 border-slate-300 text-slate-900'
+                : 'bg-slate-800 border-slate-700 text-slate-200'
+            }`}
           >
             <i
               className={`fa-solid ${
-                soundMuted
-                  ? 'fa-volume-xmark text-red-400'
-                  : 'fa-volume-high text-emerald-400'
-              }`}
+                mode === 'ai' && !isWhiteSide ? 'fa-robot' : 'fa-chess-king'
+              } text-xs`}
             />
-            <span>{soundMuted ? 'Muted' : 'Sound On'}</span>
-          </button>
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-white truncate">
+              {label}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              {isGameOver
+                ? 'Match ended'
+                : isTurn
+                  ? mode === 'ai' && !isWhiteSide && isAiThinking
+                    ? 'Thinking...'
+                    : 'To move'
+                  : 'Waiting'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center -space-x-1">
+            {captured.slice(-8).map((p, idx) => (
+              <ChessPiece
+                key={`${p}-${idx}`}
+                piece={p}
+                className="w-4 h-4 sm:w-5 sm:h-5"
+              />
+            ))}
+          </div>
+          {lead > 0 && (
+            <span className="text-xs font-notation font-semibold text-emerald-400 ml-1">
+              +{lead}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-7 pb-16 lg:pb-0 animate-page-enter">
+      {/* Main Chess Arena Column */}
+      <div className="w-full max-w-[500px] lg:max-w-[590px] space-y-2.5">
+        {/* Compact Mobile Top Match Strip */}
+        <div className="flex lg:hidden items-center justify-between px-1 text-xs text-slate-300">
+          <span className="font-medium capitalize">
+            {mode === 'ai' ? `Robot · ${aiDifficulty}` : 'Hotseat Match'}
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-notation text-slate-300">
+              {formatDuration(elapsedSeconds)}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 flex items-center gap-1.5 cursor-pointer"
+            >
+              <i
+                className={`fa-solid ${
+                  soundMuted
+                    ? 'fa-volume-xmark text-red-400'
+                    : 'fa-volume-high text-emerald-400'
+                }`}
+              />
+              <span>{soundMuted ? 'Muted' : 'Sound'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Board Surface Card */}
+        <div className="bg-slate-900 border border-slate-800 p-2.5 sm:p-4 rounded-2xl shadow-2xl space-y-2.5">
+          {renderPlayerBar(topColor)}
+
+          {/* 8x8 Interactive Chessboard */}
+          <div
+            id="chessboard"
+            className={`grid grid-cols-8 grid-rows-8 w-full aspect-square rounded-lg overflow-hidden border-2 border-slate-700/90 shadow-inner ${
+              isAiThinking ? 'pointer-events-none' : ''
+            }`}
+          >
+            {rowIndices.map((row, visualRowIdx) =>
+              colIndices.map((col, visualColIdx) => {
+                const piece = board[row][col];
+                const isLight = (row + col) % 2 === 0;
+                const isSelected =
+                  selectedSquare?.row === row && selectedSquare?.col === col;
+                const isValidMove = validMoves.some(
+                  (m) => m.row === row && m.col === col
+                );
+                const isCaptureTarget = isValidMove && Boolean(piece);
+                const isLastFrom =
+                  lastMove?.from.row === row && lastMove?.from.col === col;
+                const isLastTo =
+                  lastMove?.to.row === row && lastMove?.to.col === col;
+                const isCheckedKing =
+                  checkedKingPos?.row === row && checkedKingPos?.col === col;
+                const isFriendly =
+                  Boolean(piece) &&
+                  logicRef.current.getPieceColor(piece) ===
+                    logicRef.current.currentPlayer;
+
+                let squareBg = isLight ? 'bg-[#edece4]' : 'bg-[#347353]';
+                if (isLastFrom || isLastTo) {
+                  squareBg = isLight ? 'bg-[#f4e47c]' : 'bg-[#a49c36]';
+                }
+                if (isSelected) {
+                  squareBg = isLight ? 'bg-[#fbbf24]' : 'bg-[#d97706]';
+                }
+
+                return (
+                  <div
+                    key={`${row}-${col}`}
+                    onClick={() => handleSquareClick(row, col)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => handleDrop(e, row, col)}
+                    className={`chess-square relative flex items-center justify-center w-full h-full aspect-square transition-colors duration-100 ${squareBg} ${
+                      isFriendly && !isGameOver ? 'cursor-pointer' : ''
+                    } ${isValidMove ? 'cursor-pointer' : ''}`}
+                  >
+                    {isCheckedKing && (
+                      <span className="absolute inset-0.5 rounded-full bg-red-600/60 ring-2 ring-red-400 animate-check-glow pointer-events-none" />
+                    )}
+
+                    {isLastTo && lastMove?.captured && (
+                      <span
+                        key={`cap-${moveCount}`}
+                        className="absolute inset-1.5 rounded-full border-2 border-amber-300 animate-capture-ripple pointer-events-none"
+                      />
+                    )}
+
+                    {isCaptureTarget && (
+                      <span className="absolute inset-1 rounded-full border-[3px] border-slate-950/35 pointer-events-none" />
+                    )}
+
+                    {/* Rank coordinate on left visual edge */}
+                    {visualColIdx === 0 && (
+                      <span
+                        className={`absolute top-0.5 left-1 text-[9px] sm:text-[10px] font-notation font-semibold leading-none pointer-events-none ${
+                          isLight ? 'text-slate-700' : 'text-emerald-100/90'
+                        }`}
+                      >
+                        {8 - row}
+                      </span>
+                    )}
+
+                    {/* File coordinate on bottom visual edge */}
+                    {visualRowIdx === 7 && (
+                      <span
+                        className={`absolute bottom-0.5 right-1 text-[9px] sm:text-[10px] font-notation font-semibold leading-none pointer-events-none ${
+                          isLight ? 'text-slate-700' : 'text-emerald-100/90'
+                        }`}
+                      >
+                        {FILES[col]}
+                      </span>
+                    )}
+
+                    {piece && (
+                      <div
+                        key={isLastTo ? `arrived-${moveCount}` : `${row}-${col}`}
+                        draggable={isFriendly && !isGameOver && !isAiThinking}
+                        onDragStart={(e) => handleDragStart(e, row, col)}
+                        className={`relative z-10 flex items-center justify-center w-full h-full transition-transform duration-150 ${
+                          isSelected ? 'scale-105' : 'hover:scale-105'
+                        } ${isLastTo ? 'animate-piece-arrive' : ''}`}
+                      >
+                        <ChessPiece piece={piece} className="w-[82%] h-[82%]" />
+                      </div>
+                    )}
+
+                    {isValidMove && !piece && (
+                      <div className="relative z-10 w-[28%] h-[28%] rounded-full bg-slate-950/30 pointer-events-none" />
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {renderPlayerBar(bottomColor)}
+        </div>
+
+        {/* Mobile Quick Action Toolbar (1 Row, 44px targets) */}
+        {!isGameOver && (
+          <div className="grid grid-cols-4 gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                setIsFlipped((prev) => !prev);
+              }}
+              className="min-h-[44px] bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <i className="fa-solid fa-retweet" />
+              <span>Flip</span>
+            </button>
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={handleUndoMove}
+              className="min-h-[44px] bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-800 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <i className="fa-solid fa-rotate-left" />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleNewGame}
+              className="min-h-[44px] bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-medium text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <i className="fa-solid fa-plus" />
+              <span>New</span>
+            </button>
+            <button
+              type="button"
+              disabled={isAiThinking}
+              onClick={handleResign}
+              className={`min-h-[44px] rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer border disabled:opacity-45 ${
+                confirmResign
+                  ? 'bg-red-500/20 border-red-500/50 text-red-200'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
+              }`}
+            >
+              <i className="fa-solid fa-flag" />
+              <span>{confirmResign ? 'Confirm?' : 'Resign'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Match Control & Notation Sidebar */}
+      <div className="w-full max-w-[500px] lg:w-88 bg-slate-900 border border-slate-800 p-4 sm:p-6 rounded-2xl space-y-4">
+        <div className="hidden lg:flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h2 className="text-xl font-bold text-white">Match Control</h2>
+            <p className="text-xs text-slate-400 capitalize">
+              {mode === 'ai'
+                ? `Robot Match · ${aiDifficulty}`
+                : 'Hotseat Match'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-notation text-slate-300 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg">
+              {formatDuration(elapsedSeconds)}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <i
+                className={`fa-solid ${
+                  soundMuted
+                    ? 'fa-volume-xmark text-red-400'
+                    : 'fa-volume-high text-emerald-400'
+                }`}
+              />
+              <span>{soundMuted ? 'Muted' : 'Sound'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Status Banner */}
         <div
           id="status-area"
-          className={`text-base font-semibold px-4 py-3 rounded-xl text-center border flex items-center justify-center gap-2 ${
+          className={`text-sm sm:text-base font-semibold px-4 py-3 rounded-xl text-center border flex items-center justify-center gap-2 ${
             isGameOver
               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
               : isInCheck
@@ -600,16 +873,42 @@ export const GamePage: React.FC<GamePageProps> = ({
           <span>{statusText}</span>
         </div>
 
+        {/* Desktop Quick Utility Row */}
+        {!isGameOver && (
+          <div className="hidden lg:grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                setIsFlipped((prev) => !prev);
+              }}
+              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <i className="fa-solid fa-retweet" />
+              <span>Flip Board</span>
+            </button>
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={handleUndoMove}
+              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              <i className="fa-solid fa-rotate-left" />
+              <span>Undo Move</span>
+            </button>
+          </div>
+        )}
+
         {/* Move History Log */}
         <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
           <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
             <span>Move Log</span>
             <span className="font-notation">{moveTokens.length} ply</span>
           </div>
-          <div className="h-44 overflow-y-auto pr-1 space-y-1 text-xs font-notation">
+          <div className="h-36 lg:h-44 overflow-y-auto pr-1 space-y-1 text-xs font-notation">
             {movePairs.length === 0 ? (
-              <p className="text-slate-500 text-center py-12 font-sans">
-                Select any White piece to begin.
+              <p className="text-slate-500 text-center py-10 font-sans">
+                Tap or drag any White piece to start playing.
               </p>
             ) : (
               movePairs.map((pair) => (
@@ -634,12 +933,12 @@ export const GamePage: React.FC<GamePageProps> = ({
         </div>
 
         {!isGameOver ? (
-          <div id="game-controls" className="space-y-3">
+          <div id="game-controls" className="hidden lg:grid grid-cols-1 gap-2.5">
             <button
               id="new-game-btn"
               type="button"
               onClick={handleNewGame}
-              className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+              className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
             >
               <i className="fa-solid fa-rotate-right mr-2" />
               New Game
@@ -649,22 +948,30 @@ export const GamePage: React.FC<GamePageProps> = ({
               type="button"
               onClick={handleResign}
               disabled={isAiThinking}
-              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+              className={`w-full min-h-[44px] font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-50 border ${
+                confirmResign
+                  ? 'bg-red-500/20 hover:bg-red-500/30 border-red-500/50 text-red-200'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+              }`}
             >
               <i className="fa-solid fa-flag mr-2" />
-              Resign Match
+              {confirmResign ? 'Tap Again to Confirm Resign' : 'Resign Match'}
             </button>
           </div>
         ) : (
           <div
             id="save-game-section"
-            className="space-y-3 pt-2 animate-modal-pop"
+            className="space-y-3 pt-1 animate-modal-pop"
           >
+            <div className="flex items-center justify-between text-xs text-slate-400 font-notation px-1">
+              <span>{moveTokens.length} moves</span>
+              <span>Duration {formatDuration(elapsedSeconds)}</span>
+            </div>
             <form onSubmit={handleSaveGame}>
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
               >
                 <i className="fa-solid fa-floppy-disk mr-2" />
                 {saving ? 'Saving...' : 'Save Match & View Profile'}
@@ -673,7 +980,7 @@ export const GamePage: React.FC<GamePageProps> = ({
             <button
               type="button"
               onClick={handleNewGame}
-              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+              className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
             >
               Play Again
             </button>
@@ -683,7 +990,7 @@ export const GamePage: React.FC<GamePageProps> = ({
                 playSound('ui-click', soundMuted);
                 onNavigate('/');
               }}
-              className="w-full text-center text-xs text-slate-400 hover:text-white py-1 cursor-pointer"
+              className="w-full min-h-[44px] text-center text-xs text-slate-400 hover:text-white py-1 cursor-pointer"
             >
               Return to Arena without Saving
             </button>
@@ -693,7 +1000,7 @@ export const GamePage: React.FC<GamePageProps> = ({
 
       {/* Pawn Promotion Modal */}
       {pendingPromotion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
           <div className="bg-slate-900 p-6 rounded-2xl border border-slate-700 shadow-2xl space-y-4 animate-modal-pop">
             <h3 className="text-center text-base font-semibold text-white">
               Choose Promotion Piece
@@ -713,15 +1020,9 @@ export const GamePage: React.FC<GamePageProps> = ({
                       setPendingPromotion(null);
                       executeMove(fromRow, fromCol, toRow, toCol, promo);
                     }}
-                    className="w-16 h-16 rounded-xl bg-slate-400 hover:bg-slate-300 flex items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+                    className="w-16 h-16 rounded-xl bg-slate-700 hover:bg-emerald-500/30 border border-slate-600 hover:border-emerald-400 flex items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
                   >
-                    <i
-                      className={`fa-solid ${PIECE_ICON_MAP[code]} text-4xl ${
-                        pendingPromotion.color === 'white'
-                          ? 'text-white drop-shadow-[0_2px_3px_rgba(15,23,42,0.85)]'
-                          : 'text-slate-900'
-                      }`}
-                    />
+                    <ChessPiece piece={code} className="w-12 h-12" />
                   </button>
                 );
               })}

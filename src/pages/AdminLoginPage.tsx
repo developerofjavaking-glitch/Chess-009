@@ -4,12 +4,14 @@ import { playSound } from '../chess/sounds.ts';
 
 interface AdminLoginPageProps {
   soundMuted: boolean;
+  redirectPath?: string;
   onAdminAuthSuccess: () => void;
   onNavigate: (path: string) => void;
 }
 
 export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   soundMuted,
+  redirectPath = '/admin',
   onAdminAuthSuccess,
   onNavigate,
 }) => {
@@ -35,7 +37,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
         return;
       }
       onAdminAuthSuccess();
-      onNavigate('/admin');
+      onNavigate(redirectPath);
     } catch {
       setError('Unable to reach server.');
     } finally {
@@ -45,7 +47,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
   return (
     <div className="flex items-center justify-center min-h-screen px-4 bg-[#0f172a]">
-      <div className="w-full max-w-sm p-8 space-y-6 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl animate-page-enter">
+      <div className="w-full max-w-sm p-6 sm:p-8 space-y-6 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl animate-page-enter">
         <div className="flex flex-col items-center gap-3 text-center">
           <ChessKidLogo size="md" />
           <h1 className="text-xl font-bold text-white">Admin Console Sign In</h1>
@@ -72,7 +74,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               id="admin-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
               required
             />
           </div>
@@ -88,14 +90,14 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               id="admin-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
               required
             />
           </div>
           <button
             type="submit"
             disabled={submitting}
-            className="w-full px-4 py-2.5 font-semibold text-slate-950 bg-emerald-500 hover:bg-emerald-400 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+            className="w-full min-h-[44px] px-4 py-2.5 font-semibold text-slate-950 bg-emerald-500 hover:bg-emerald-400 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
           >
             {submitting ? 'Signing In...' : 'Sign In'}
           </button>
@@ -108,7 +110,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               playSound('ui-click', soundMuted);
               onNavigate('/login');
             }}
-            className="text-xs text-slate-400 hover:text-white cursor-pointer"
+            className="min-h-[44px] px-3 text-xs text-slate-400 hover:text-white cursor-pointer"
           >
             Back to Player Sign In
           </button>

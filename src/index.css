@@ -22,6 +22,11 @@
   }
 }
 
+.chess-square {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 @keyframes ckPageEnter {
   from {
     opacity: 0;

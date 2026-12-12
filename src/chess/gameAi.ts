@@ -1,5 +1,6 @@
 import { GameLogic } from './gameLogic.ts';
 import type { PieceColor, PieceType, SquareCoord } from './gameLogic.ts';
+import type { AIDifficulty } from '../types.ts';
 
 export interface AIMove {
   from: SquareCoord;
@@ -9,7 +10,7 @@ export interface AIMove {
 const PIECE_VALUES: Record<PieceType, number> = {
   P: 10,
   N: 30,
-  B: 30,
+  B: 32,
   R: 50,
   Q: 90,
   K: 900,
@@ -24,7 +25,10 @@ function evaluateBoard(logic: GameLogic): number {
         const type = logic.getPieceType(piece);
         const color = logic.getPieceColor(piece);
         if (type && color) {
-          const value = PIECE_VALUES[type];
+          const base = PIECE_VALUES[type];
+          const centerBonus =
+            row >= 2 && row <= 5 && col >= 2 && col <= 5 ? 1.5 : 0;
+          const value = base + centerBonus;
           totalScore += color === 'black' ? value : -value;
         }
       }
@@ -63,16 +67,18 @@ function shuffleArray<T>(array: T[]): void {
   }
 }
 
-export function findBestAIMove(logic: GameLogic): AIMove | null {
-  let bestMove: AIMove | null = null;
-  let bestValue = -Infinity;
+export function findBestAIMove(
+  logic: GameLogic,
+  difficulty: AIDifficulty = 'balanced'
+): AIMove | null {
   const allMoves = getAllPossibleMoves(logic, 'black');
-
   if (allMoves.length === 0) {
     return null;
   }
 
   shuffleArray(allMoves);
+
+  const scoredMoves: { move: AIMove; score: number }[] = [];
 
   for (const move of allMoves) {
     const tempLogic = logic.clone();
@@ -88,12 +94,58 @@ export function findBestAIMove(logic: GameLogic): AIMove | null {
       promotion
     );
 
-    const boardValue = evaluateBoard(tempLogic);
-    if (boardValue > bestValue) {
-      bestValue = boardValue;
-      bestMove = move;
+    if (tempLogic.isCheckmate('white')) {
+      return move;
     }
+
+    let score = evaluateBoard(tempLogic);
+
+    if (difficulty === 'tactical') {
+      const replies = getAllPossibleMoves(tempLogic, 'white');
+      if (replies.length > 0) {
+        let worstReplyScore = Infinity;
+        for (const reply of replies) {
+          const replyLogic = tempLogic.clone();
+          const replyPiece = replyLogic.getPieceAt(
+            reply.from.row,
+            reply.from.col
+          );
+          const replyPromo = replyLogic.isPawnPromotion(
+            replyPiece,
+            reply.to.row
+          )
+            ? 'Q'
+            : null;
+          replyLogic.makeMove(
+            reply.from.row,
+            reply.from.col,
+            reply.to.row,
+            reply.to.col,
+            replyPromo
+          );
+          if (replyLogic.isCheckmate('black')) {
+            worstReplyScore = -9999;
+            break;
+          }
+          const replyScore = evaluateBoard(replyLogic);
+          if (replyScore < worstReplyScore) {
+            worstReplyScore = replyScore;
+          }
+        }
+        score = worstReplyScore;
+      }
+    }
+
+    scoredMoves.push({ move, score });
   }
 
-  return bestMove ?? allMoves[0];
+  scoredMoves.sort((a, b) => b.score - a.score);
+
+  if (difficulty === 'casual') {
+    const poolSize = Math.min(3, scoredMoves.length);
+    const pick = Math.floor(Math.random() * poolSize);
+    return scoredMoves[pick].move;
+  }
+
+  return scoredMoves[0].move;
 }

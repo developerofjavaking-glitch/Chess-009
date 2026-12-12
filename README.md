@@ -47,7 +47,7 @@
   - `ui-click.mp3` on button & navigation interactions
   - Mute/unmute toggle in the navigation bar
 - **Player Accounts & Profile History**: Sign up, log in, save completed/resigned games, view Win/Loss/Draw stats, and review recent match history.
-- **Admin Panel**: Separate admin login (`admin` / `admin123` by default), dashboard totals, and user management with cascade deletion.
+- **Admin Panel (`/admin`)**: Accessible directly via `/admin` (plus `/admin/users`, `/admin/matches`, `/admin/controls`) with mobile thumb-zone navigation, live app controls (Maintenance Mode, Signup toggle, Bot/Human mode toggles, AI Difficulty `casual`/`balanced`/`tactical`, Arena Announcements), player creation/suspension/deletion, and match log moderation.
 
 ---
 
@@ -69,26 +69,29 @@
 │       └── ui-click.mp3             # Audio played on UI button clicks
 ├── src/
 │   ├── chess/
-│   │   ├── gameAi.ts                # AI move search and piece-value board evaluation
+│   │   ├── gameAi.ts                # AI move search with casual, balanced, and tactical modes
 │   │   ├── gameLogic.ts             # Complete chess rules, move validation, check/mate detection
 │   │   └── sounds.ts                # Audio preloader and playback manager
 │   ├── components/
-│   │   ├── AdminLayout.tsx          # Admin sidebar shell and navigation layout
-│   │   └── Navbar.tsx               # Top bar with brand link, sound mute toggle, profile, logout
+│   │   ├── AdminLayout.tsx          # Responsive admin sidebar & mobile bottom navigation shell
+│   │   ├── ChessKidLogo.tsx         # ChessKid brand mark & wordmark component
+│   │   └── Navbar.tsx               # Responsive player header & mobile bottom tab bar
 │   ├── pages/
-│   │   ├── AdminDashboardPage.tsx   # Admin overview showing total users and total games
-│   │   ├── AdminLoginPage.tsx       # Admin authentication screen
-│   │   ├── AdminUsersPage.tsx       # Admin user table with two-step delete confirmation
+│   │   ├── AdminControlsPage.tsx    # Live maintenance, signups, AI difficulty & banner controls
+│   │   ├── AdminDashboardPage.tsx   # Admin overview KPIs, quick toggles & recent matches
+│   │   ├── AdminLoginPage.tsx       # Admin authentication screen with direct /admin redirect
+│   │   ├── AdminMatchesPage.tsx     # Filterable match logs, move inspector & moderation
+│   │   ├── AdminUsersPage.tsx       # Mobile-friendly player cards, add player & suspend/delete
 │   │   ├── GamePage.tsx             # Interactive 8x8 chessboard, drag/drop, promotion modal, AI turn
-│   │   ├── HomePage.tsx             # Mode selection screen (Play vs. Robot / Play vs. Human)
+│   │   ├── HomePage.tsx             # Mode selection screen with live admin announcements
 │   │   ├── LoginPage.tsx            # Tabbed player Login & Sign Up screen
 │   │   └── ProfilePage.tsx          # Player W/L/D stats and recent game history table
-│   ├── App.tsx                      # Client-side router, auth state, and page orchestration
+│   ├── App.tsx                      # Client-side router, live settings, auth & page orchestration
 │   ├── index.css                    # Tailwind CSS v4 entry (@import "tailwindcss";) and base theme
 │   ├── main.tsx                     # React DOM mount entry point
 │   └── types.ts                     # Shared TypeScript interfaces and types
 ├── .env.example                     # Example environment variables
-├── db.ts                            # Typed in-memory store for users, admins, and games
+├── db.ts                            # Typed in-memory store for users, admins, games & app settings
 ├── index.html                       # Vite HTML entry point with Font Awesome & meta tags
 ├── metadata.json                    # Application metadata
 ├── package.json                     # Scripts (tsx dev, vite build, tsc lint) and dependencies
@@ -105,7 +108,8 @@
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/auth/me` | Public | Returns active player and/or admin session |
+| `GET` | `/api/app-config` | Public | Returns live public ChessKid app configuration |
+| `GET` | `/api/auth/me` | Public | Returns active player/admin session and app settings |
 | `POST` | `/api/auth/signup` | Public | Registers a new player account (`bcryptjs` hash) |
 | `POST` | `/api/auth/login` | Public | Authenticates an existing player |
 | `POST` | `/api/auth/logout` | Public | Clears the player session |
@@ -113,9 +117,15 @@
 | `POST` | `/api/games` | Player | Saves a completed or resigned game to player history |
 | `POST` | `/api/admin/login` | Public | Authenticates an admin account |
 | `POST` | `/api/admin/logout` | Public | Clears the admin session |
-| `GET` | `/api/admin/dashboard` | Admin | Returns total user and total game counts |
-| `GET` | `/api/admin/users` | Admin | Lists all registered users |
+| `GET` | `/api/admin/dashboard` | Admin | Returns player/match KPIs, recent matches, and settings |
+| `GET` | `/api/admin/users` | Admin | Lists all registered players with W/L/D stats |
+| `POST` | `/api/admin/users` | Admin | Creates a new player account from the Admin Panel |
+| `PATCH` | `/api/admin/users/:id/status` | Admin | Suspends or reactivates a player account |
 | `DELETE` | `/api/admin/users/:id` | Admin | Deletes a user and cascades removal of their games |
+| `GET` | `/api/admin/matches` | Admin | Lists all recorded matches with move counts |
+| `DELETE` | `/api/admin/matches/:id` | Admin | Deletes a recorded match |
+| `GET` | `/api/admin/settings` | Admin | Returns current app control settings |
+| `PUT` | `/api/admin/settings` | Admin | Updates maintenance, signups, modes, AI difficulty, and banners |
 
 ---
 

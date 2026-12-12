@@ -11,12 +11,16 @@ import {
   findUserByUsername,
   findUserByUsernameOrEmail,
   createUser,
+  setUserSuspended,
   deleteUserAndGames,
   findAdminByUsername,
   createGame,
+  deleteGameById,
   getUserStats,
   getUserRecentGames,
   getAllUsersDesc,
+  getAllGamesDesc,
+  updateAppSettings,
 } from './db.ts';
 import type { GameResult, OpponentType } from './db.ts';
 
@@ -64,8 +68,17 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 app.use(express.static(path.join(__dirname, 'public')));
 
 function requireUser(req: Request, res: Response, next: NextFunction) {
-  if (!req.session.userId || !findUserById(req.session.userId)) {
+  if (!req.session.userId) {
     return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const user = findUserById(req.session.userId);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  if (user.suspended) {
+    return res
+      .status(403)
+      .json({ error: 'This account has been suspended by an administrator.' });
   }
   next();
 }
@@ -111,27 +124,52 @@ function injectAbsoluteSocialMeta(html: string, req: Request): string {
   if (!origin) return html;
   const pageUrl = `${origin}${req.path === '/' ? '/' : req.path}`;
   return html
-    .replace(/content="\/chesskid-og\.jpg"/g, `content="${origin}/chesskid-og.jpg"`)
-    .replace(/content="\/chesskid-logo\.jpg"/g, `content="${origin}/chesskid-logo.jpg"`)
-    .replace(/"image": "\/chesskid-og\.jpg"/g, `"image": "${origin}/chesskid-og.jpg"`)
+    .replace(
+      /content="\/chesskid-og\.jpg"/g,
+      `content="${origin}/chesskid-og.jpg"`
+    )
+    .replace(
+      /content="\/chesskid-logo\.jpg"/g,
+      `content="${origin}/chesskid-logo.jpg"`
+    )
+    .replace(
+      /"image": "\/chesskid-og\.jpg"/g,
+      `"image": "${origin}/chesskid-og.jpg"`
+    )
     .replace(
       '</head>',
       `  <meta property="og:url" content="${pageUrl}" />\n    <link rel="canonical" href="${pageUrl}" />\n  </head>`
     );
 }
 
-// --- API ROUTES ---
+// --- PUBLIC CONFIG & AUTH ROUTES ---
+
+app.get('/api/app-config', (_req: Request, res: Response) => {
+  res.json({ settings: db.settings });
+});
 
 app.get('/api/auth/me', (req: Request, res: Response) => {
+  const foundUser = req.session.userId ? findUserById(req.session.userId) : null;
   const activeUser =
-    req.session.userId && findUserById(req.session.userId)
-      ? { id: req.session.userId, username: req.session.username }
+    foundUser && !foundUser.suspended
+      ? { id: foundUser.id, username: foundUser.username }
       : null;
   const activeAdmin = req.session.adminId ? { id: req.session.adminId } : null;
-  res.json({ user: activeUser, admin: activeAdmin });
+  res.json({ user: activeUser, admin: activeAdmin, settings: db.settings });
 });
 
 app.post('/api/auth/signup', (req: Request, res: Response) => {
+  if (db.settings.maintenanceMode) {
+    return res.status(503).json({
+      error: db.settings.maintenanceMessage || 'Maintenance mode is active.',
+    });
+  }
+  if (!db.settings.allowSignups) {
+    return res.status(403).json({
+      error: 'New player registration is currently disabled by an administrator.',
+    });
+  }
+
   const username = String(req.body.username || '').trim();
   const email = String(req.body.email || '').trim();
   const password = String(req.body.password || '');
@@ -158,16 +196,30 @@ app.post('/api/auth/signup', (req: Request, res: Response) => {
 });
 
 app.post('/api/auth/login', (req: Request, res: Response) => {
+  if (db.settings.maintenanceMode) {
+    return res.status(503).json({
+      error: db.settings.maintenanceMessage || 'Maintenance mode is active.',
+    });
+  }
+
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
 
   if (!username || !password) {
-    return res.status(400).json({ error: 'Username and password are required.' });
+    return res
+      .status(400)
+      .json({ error: 'Username and password are required.' });
   }
 
   const user = findUserByUsername(username);
   if (!user || !bcrypt.compareSync(password, user.password)) {
     return res.status(401).json({ error: 'Invalid username or password.' });
+  }
+
+  if (user.suspended) {
+    return res
+      .status(403)
+      .json({ error: 'This account has been suspended by an administrator.' });
   }
 
   req.session.userId = user.id;
@@ -256,21 +308,103 @@ app.post('/api/admin/logout', (req: Request, res: Response) => {
 });
 
 app.get('/api/admin/dashboard', requireAdmin, (_req: Request, res: Response) => {
+  const aiGames = db.games.filter((g) => g.opponentType === 'ai').length;
+  const humanGames = db.games.filter((g) => g.opponentType === 'human').length;
+  const activeUsers = db.users.filter((u) => !u.suspended).length;
+  const suspendedUsers = db.users.filter((u) => u.suspended).length;
+
+  const recentMatches = getAllGamesDesc()
+    .slice(0, 6)
+    .map((g) => {
+      const player = findUserById(g.userId);
+      const moves = g.movesHistory.trim()
+        ? g.movesHistory.trim().split(/\s+/).length
+        : 0;
+      return {
+        id: g.id,
+        userId: g.userId,
+        username: player ? player.username : 'Deleted Player',
+        opponentType: g.opponentType,
+        result: g.result,
+        movesHistory: g.movesHistory,
+        moveCount: moves,
+        formattedDate: formatDateTime(g.playedAt),
+      };
+    });
+
   res.json({
     totalUsers: db.users.length,
+    activeUsers,
+    suspendedUsers,
     totalGames: db.games.length,
+    aiGames,
+    humanGames,
+    recentMatches,
+    settings: db.settings,
   });
 });
 
 app.get('/api/admin/users', requireAdmin, (_req: Request, res: Response) => {
-  const users = getAllUsersDesc().map((u) => ({
-    id: u.id,
-    username: u.username,
-    email: u.email,
-    formattedDate: formatShortDate(u.createdAt),
-  }));
+  const users = getAllUsersDesc().map((u) => {
+    const stats = getUserStats(u.id);
+    return {
+      id: u.id,
+      username: u.username,
+      email: u.email,
+      suspended: u.suspended,
+      formattedDate: formatShortDate(u.createdAt),
+      stats,
+      totalGames: stats.win + stats.loss + stats.draw,
+    };
+  });
   res.json({ users });
 });
+
+app.post('/api/admin/users', requireAdmin, (req: Request, res: Response) => {
+  const username = String(req.body.username || '').trim();
+  const email = String(req.body.email || '').trim();
+  const password = String(req.body.password || '');
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!username || !email || !password) {
+    return res.status(400).json({ error: 'All fields are required.' });
+  }
+  if (!emailRegex.test(email)) {
+    return res.status(400).json({ error: 'Invalid email format.' });
+  }
+  if (findUserByUsernameOrEmail(username, email)) {
+    return res.status(409).json({ error: 'Username or email already taken.' });
+  }
+
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const created = createUser({ username, email, passwordHash });
+  const stats = getUserStats(created.id);
+
+  res.status(201).json({
+    user: {
+      id: created.id,
+      username: created.username,
+      email: created.email,
+      suspended: created.suspended,
+      formattedDate: formatShortDate(created.createdAt),
+      stats,
+      totalGames: 0,
+    },
+  });
+});
+
+app.patch(
+  '/api/admin/users/:id/status',
+  requireAdmin,
+  (req: Request, res: Response) => {
+    const suspended = Boolean(req.body.suspended);
+    const updated = setUserSuspended(Number(req.params.id), suspended);
+    if (!updated) {
+      return res.status(404).json({ error: 'Player not found.' });
+    }
+    res.json({ ok: true, suspended: updated.suspended });
+  }
+);
 
 app.delete(
   '/api/admin/users/:id',
@@ -280,6 +414,44 @@ app.delete(
     res.json({ ok: true });
   }
 );
+
+app.get('/api/admin/matches', requireAdmin, (_req: Request, res: Response) => {
+  const matches = getAllGamesDesc().map((g) => {
+    const player = findUserById(g.userId);
+    const moveCount = g.movesHistory.trim()
+      ? g.movesHistory.trim().split(/\s+/).length
+      : 0;
+    return {
+      id: g.id,
+      userId: g.userId,
+      username: player ? player.username : 'Deleted Player',
+      opponentType: g.opponentType,
+      result: g.result,
+      movesHistory: g.movesHistory,
+      moveCount,
+      formattedDate: formatDateTime(g.playedAt),
+    };
+  });
+  res.json({ matches });
+});
+
+app.delete(
+  '/api/admin/matches/:id',
+  requireAdmin,
+  (req: Request, res: Response) => {
+    deleteGameById(Number(req.params.id));
+    res.json({ ok: true });
+  }
+);
+
+app.get('/api/admin/settings', requireAdmin, (_req: Request, res: Response) => {
+  res.json({ settings: db.settings });
+});
+
+app.put('/api/admin/settings', requireAdmin, (req: Request, res: Response) => {
+  const updated = updateAppSettings(req.body || {});
+  res.json({ settings: updated });
+});
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'Not found.' });
