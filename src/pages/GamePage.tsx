@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GameLogic } from '../chess/gameLogic.ts';
 import type {
   MoveOutcome,
@@ -15,6 +15,7 @@ import type { AIDifficulty, GameMode, GameResult } from '../types.ts';
 
 interface GamePageProps {
   mode: GameMode;
+  isLoggedIn: boolean;
   aiDifficulty: AIDifficulty;
   aiModeEnabled: boolean;
   hotseatModeEnabled: boolean;
@@ -68,6 +69,7 @@ function computeMaterialTotals(board: (PieceCode | null)[][]): {
 
 export const GamePage: React.FC<GamePageProps> = ({
   mode,
+  isLoggedIn,
   aiDifficulty,
   aiModeEnabled,
   hotseatModeEnabled,
@@ -75,12 +77,21 @@ export const GamePage: React.FC<GamePageProps> = ({
   onToggleSound,
   onNavigate,
 }) => {
+  const arenaContainerRef = useRef<HTMLDivElement | null>(null);
   const logicRef = useRef<GameLogic>(new GameLogic());
   const snapshotsRef = useRef<GameSnapshot[]>([]);
+  const moveTokensRef = useRef<string[]>([]);
+  const lastMoveRef = useRef<LastMoveInfo | null>(null);
   const aiTimerRef = useRef<number | null>(null);
   const moveListEndRef = useRef<HTMLDivElement | null>(null);
   const soundMutedRef = useRef(soundMuted);
   soundMutedRef.current = soundMuted;
+  const aiDifficultyRef = useRef(aiDifficulty);
+  aiDifficultyRef.current = aiDifficulty;
+
+  // Drift-free elapsed play time refs
+  const activeStartMsRef = useRef<number | null>(null);
+  const accumulatedMsRef = useRef<number>(0);
 
   const [moveCount, setMoveCount] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<SquareCoord | null>(
@@ -95,6 +106,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   const [moveTokens, setMoveTokens] = useState<string[]>([]);
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [confirmResign, setConfirmResign] = useState(false);
   const [pendingPromotion, setPendingPromotion] = useState<{
@@ -113,9 +125,26 @@ export const GamePage: React.FC<GamePageProps> = ({
     }
   };
 
-  useEffect(() => {
+  const resetPlayTimer = useCallback(() => {
+    activeStartMsRef.current = null;
+    accumulatedMsRef.current = 0;
+    setElapsedSeconds(0);
+  }, []);
+
+  const pausePlayTimer = useCallback(() => {
+    if (activeStartMsRef.current !== null) {
+      accumulatedMsRef.current += Date.now() - activeStartMsRef.current;
+      activeStartMsRef.current = null;
+      setElapsedSeconds(Math.floor(accumulatedMsRef.current / 1000));
+    }
+  }, []);
+
+  const resetBoardState = useCallback(() => {
+    clearAiTimer();
     logicRef.current.resetGame();
     snapshotsRef.current = [];
+    moveTokensRef.current = [];
+    lastMoveRef.current = null;
     setSelectedSquare(null);
     setValidMoves([]);
     setLastMove(null);
@@ -125,23 +154,70 @@ export const GamePage: React.FC<GamePageProps> = ({
     setMoveTokens([]);
     setMoveCount(0);
     setIsAiThinking(false);
-    setElapsedSeconds(0);
     setConfirmResign(false);
     setPendingPromotion(null);
-    playSound('game-start', soundMutedRef.current);
+    resetPlayTimer();
+  }, [resetPlayTimer]);
 
+  useEffect(() => {
+    resetBoardState();
+    playSound('game-start', soundMutedRef.current);
     return () => {
       clearAiTimer();
     };
-  }, [mode]);
+  }, [mode, resetBoardState]);
 
+  // Accurate drift-free play timer
+  const hasMoves = moveTokens.length > 0;
   useEffect(() => {
-    if (isGameOver || moveTokens.length === 0) return;
+    if (isGameOver) {
+      pausePlayTimer();
+      return;
+    }
+    if (!hasMoves) {
+      resetPlayTimer();
+      return;
+    }
+    if (activeStartMsRef.current === null) {
+      activeStartMsRef.current = Date.now();
+    }
     const interval = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
+      const start = activeStartMsRef.current;
+      const totalMs =
+        accumulatedMsRef.current + (start !== null ? Date.now() - start : 0);
+      setElapsedSeconds(Math.floor(totalMs / 1000));
+    }, 250);
     return () => window.clearInterval(interval);
-  }, [isGameOver, moveTokens.length > 0]);
+  }, [isGameOver, hasMoves, pausePlayTimer, resetPlayTimer]);
+
+  // Auto-cancel resign confirmation after 4 seconds
+  useEffect(() => {
+    if (!confirmResign) return;
+    const timer = window.setTimeout(() => {
+      setConfirmResign(false);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmResign]);
+
+  // Sync browser native fullscreen & Escape key
+  useEffect(() => {
+    const handleFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullscreen]);
 
   useEffect(() => {
     moveListEndRef.current?.scrollIntoView({
@@ -149,6 +225,29 @@ export const GamePage: React.FC<GamePageProps> = ({
       block: 'nearest',
     });
   }, [moveTokens.length]);
+
+  const toggleFullscreen = async () => {
+    playSound('ui-click', soundMuted);
+    if (!isFullscreen) {
+      setIsFullscreen(true);
+      try {
+        if (arenaContainerRef.current?.requestFullscreen) {
+          await arenaContainerRef.current.requestFullscreen();
+        }
+      } catch {
+        // Fallback immersive fixed fullscreen remains active even inside iframes/iOS
+      }
+    } else {
+      setIsFullscreen(false);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+      } catch {
+        // Ignore exitFullscreen errors
+      }
+    }
+  };
 
   const playOutcomeSound = (outcome: MoveOutcome) => {
     if (outcome.inCheck) {
@@ -192,9 +291,9 @@ export const GamePage: React.FC<GamePageProps> = ({
 
     const preMoveSnapshot: GameSnapshot = {
       logic: logic.clone(),
-      lastMove,
-      moveTokens: [...moveTokens],
-      isInCheck,
+      lastMove: lastMoveRef.current,
+      moveTokens: [...moveTokensRef.current],
+      isInCheck: logic.isInCheck(logic.currentPlayer),
     };
 
     const outcome = logic.makeMove(
@@ -219,10 +318,12 @@ export const GamePage: React.FC<GamePageProps> = ({
       captured: outcome.captured,
     };
     const nextTokens = [
-      ...moveTokens,
+      ...moveTokensRef.current,
       formatMoveToken(fromRow, fromCol, toRow, toCol, promotionPiece),
     ];
 
+    lastMoveRef.current = nextLastMove;
+    moveTokensRef.current = nextTokens;
     setLastMove(nextLastMove);
     setMoveTokens(nextTokens);
     setMoveCount((c) => c + 1);
@@ -241,25 +342,33 @@ export const GamePage: React.FC<GamePageProps> = ({
       setIsAiThinking(true);
       clearAiTimer();
       aiTimerRef.current = window.setTimeout(() => {
+        const currentLogic = logicRef.current;
+        if (currentLogic.isGameOver || currentLogic.currentPlayer !== 'black') {
+          setIsAiThinking(false);
+          aiTimerRef.current = null;
+          return;
+        }
+
         const aiPreSnapshot: GameSnapshot = {
-          logic: logic.clone(),
-          lastMove: nextLastMove,
-          moveTokens: [...nextTokens],
-          isInCheck: outcome.inCheck,
+          logic: currentLogic.clone(),
+          lastMove: lastMoveRef.current,
+          moveTokens: [...moveTokensRef.current],
+          isInCheck: currentLogic.isInCheck('black'),
         };
-        const aiMove = findBestAIMove(logic, aiDifficulty);
+
+        const aiMove = findBestAIMove(currentLogic, aiDifficultyRef.current);
         if (aiMove) {
-          const movingPiece = logic.getPieceAt(
+          const movingPiece = currentLogic.getPieceAt(
             aiMove.from.row,
             aiMove.from.col
           );
-          const aiPromo: PromotionPiece | null = logic.isPawnPromotion(
+          const aiPromo: PromotionPiece | null = currentLogic.isPawnPromotion(
             movingPiece,
             aiMove.to.row
           )
             ? 'Q'
             : null;
-          const aiOutcome = logic.makeMove(
+          const aiOutcome = currentLogic.makeMove(
             aiMove.from.row,
             aiMove.from.col,
             aiMove.to.row,
@@ -269,13 +378,13 @@ export const GamePage: React.FC<GamePageProps> = ({
           if (aiOutcome.success) {
             snapshotsRef.current.push(aiPreSnapshot);
             playOutcomeSound(aiOutcome);
-            setLastMove({
+            const aiLastMove: LastMoveInfo = {
               from: { row: aiMove.from.row, col: aiMove.from.col },
               to: { row: aiMove.to.row, col: aiMove.to.col },
               captured: aiOutcome.captured,
-            });
-            setMoveTokens((prev) => [
-              ...prev,
+            };
+            const updatedTokens = [
+              ...moveTokensRef.current,
               formatMoveToken(
                 aiMove.from.row,
                 aiMove.from.col,
@@ -283,13 +392,17 @@ export const GamePage: React.FC<GamePageProps> = ({
                 aiMove.to.col,
                 aiPromo
               ),
-            ]);
+            ];
+            lastMoveRef.current = aiLastMove;
+            moveTokensRef.current = updatedTokens;
+            setLastMove(aiLastMove);
+            setMoveTokens(updatedTokens);
             setMoveCount((c) => c + 1);
-            setStatusText(logic.gameStatus);
+            setStatusText(currentLogic.gameStatus);
             setIsInCheck(aiOutcome.inCheck);
-            if (logic.isGameOver) {
+            if (currentLogic.isGameOver) {
               setIsGameOver(true);
-              setGameResult(resolveGameOverResult(logic.gameStatus));
+              setGameResult(resolveGameOverResult(currentLogic.gameStatus));
             }
           }
         }
@@ -412,6 +525,8 @@ export const GamePage: React.FC<GamePageProps> = ({
     if (!targetSnapshot) return;
 
     logicRef.current = targetSnapshot.logic.clone();
+    lastMoveRef.current = targetSnapshot.lastMove;
+    moveTokensRef.current = [...targetSnapshot.moveTokens];
     setLastMove(targetSnapshot.lastMove);
     setMoveTokens(targetSnapshot.moveTokens);
     setStatusText(logicRef.current.gameStatus);
@@ -424,21 +539,7 @@ export const GamePage: React.FC<GamePageProps> = ({
 
   const handleNewGame = () => {
     playSound('ui-click', soundMuted);
-    clearAiTimer();
-    logicRef.current.resetGame();
-    snapshotsRef.current = [];
-    setSelectedSquare(null);
-    setValidMoves([]);
-    setLastMove(null);
-    setStatusText(logicRef.current.gameStatus);
-    setIsInCheck(false);
-    setIsGameOver(false);
-    setMoveTokens([]);
-    setMoveCount(0);
-    setIsAiThinking(false);
-    setElapsedSeconds(0);
-    setConfirmResign(false);
-    setPendingPromotion(null);
+    resetBoardState();
     playSound('game-start', soundMuted);
   };
 
@@ -477,11 +578,17 @@ export const GamePage: React.FC<GamePageProps> = ({
         body: JSON.stringify({
           result: gameResult,
           opponent: mode,
-          moves: moveTokens.join(' '),
+          moves: moveTokensRef.current.join(' '),
         }),
       });
       const data = await res.json();
       if (res.ok) {
+        if (isFullscreen) {
+          setIsFullscreen(false);
+          if (document.fullscreenElement) {
+            void document.exitFullscreen().catch(() => {});
+          }
+        }
         onNavigate('/profile', data.message || 'Game saved successfully!');
       } else {
         onNavigate('/profile', data.error || 'Error: Could not save the game.');
@@ -632,16 +739,33 @@ export const GamePage: React.FC<GamePageProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-7 pb-16 lg:pb-0 animate-page-enter">
+    <div
+      ref={arenaContainerRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 bg-[#0f172a] overflow-y-auto px-2.5 sm:px-6 py-3 sm:py-5 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-7'
+          : 'max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-7 pb-16 lg:pb-0 animate-page-enter'
+      }
+    >
       {/* Main Chess Arena Column */}
-      <div className="w-full max-w-[500px] lg:max-w-[590px] space-y-2.5">
-        {/* Compact Mobile Top Match Strip */}
-        <div className="flex lg:hidden items-center justify-between px-1 text-xs text-slate-300">
-          <span className="font-medium capitalize">
+      <div
+        className={`w-full space-y-2.5 ${
+          isFullscreen
+            ? 'max-w-[min(96vw,calc(100dvh-215px))] lg:max-w-[min(660px,calc(100dvh-135px))]'
+            : 'max-w-[500px] lg:max-w-[590px]'
+        }`}
+      >
+        {/* Compact Mobile Top Match Strip (also shown in Desktop Fullscreen) */}
+        <div
+          className={`${
+            isFullscreen ? 'flex' : 'flex lg:hidden'
+          } items-center justify-between gap-2 px-1 text-xs text-slate-300`}
+        >
+          <span className="font-medium capitalize truncate">
             {mode === 'ai' ? `Robot · ${aiDifficulty}` : 'Hotseat Match'}
           </span>
-          <div className="flex items-center gap-3">
-            <span className="font-notation text-slate-300">
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-notation text-slate-200 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800">
               {formatDuration(elapsedSeconds)}
             </span>
             <button
@@ -656,7 +780,22 @@ export const GamePage: React.FC<GamePageProps> = ({
                     : 'fa-volume-high text-emerald-400'
                 }`}
               />
-              <span>{soundMuted ? 'Muted' : 'Sound'}</span>
+              <span className="hidden sm:inline">
+                {soundMuted ? 'Muted' : 'Sound'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Mode'}
+              className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <i
+                className={`fa-solid ${
+                  isFullscreen ? 'fa-compress' : 'fa-expand'
+                } text-emerald-400`}
+              />
+              <span>{isFullscreen ? 'Exit Full' : 'Full'}</span>
             </button>
           </div>
         </div>
@@ -839,7 +978,8 @@ export const GamePage: React.FC<GamePageProps> = ({
             <button
               type="button"
               onClick={onToggleSound}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              title={soundMuted ? 'Unmute Sound' : 'Mute Sound'}
+              className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <i
                 className={`fa-solid ${
@@ -848,7 +988,20 @@ export const GamePage: React.FC<GamePageProps> = ({
                     : 'fa-volume-high text-emerald-400'
                 }`}
               />
-              <span>{soundMuted ? 'Muted' : 'Sound'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+              className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <i
+                className={`fa-solid ${
+                  isFullscreen
+                    ? 'fa-compress text-emerald-400'
+                    : 'fa-expand text-emerald-400'
+                }`}
+              />
             </button>
           </div>
         </div>
@@ -875,26 +1028,38 @@ export const GamePage: React.FC<GamePageProps> = ({
 
         {/* Desktop Quick Utility Row */}
         {!isGameOver && (
-          <div className="hidden lg:grid grid-cols-2 gap-2.5">
+          <div className="hidden lg:grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => {
                 playSound('ui-click', soundMuted);
                 setIsFlipped((prev) => !prev);
               }}
-              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <i className="fa-solid fa-retweet" />
-              <span>Flip Board</span>
+              <span>Flip</span>
             </button>
             <button
               type="button"
               disabled={!canUndo}
               onClick={handleUndoMove}
-              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               <i className="fa-solid fa-rotate-left" />
-              <span>Undo Move</span>
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <i
+                className={`fa-solid ${
+                  isFullscreen ? 'fa-compress' : 'fa-expand'
+                } text-emerald-400`}
+              />
+              <span>{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
             </button>
           </div>
         )}
@@ -967,32 +1132,69 @@ export const GamePage: React.FC<GamePageProps> = ({
               <span>{moveTokens.length} moves</span>
               <span>Duration {formatDuration(elapsedSeconds)}</span>
             </div>
-            <form onSubmit={handleSaveGame}>
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
-              >
-                <i className="fa-solid fa-floppy-disk mr-2" />
-                {saving ? 'Saving...' : 'Save Match & View Profile'}
-              </button>
-            </form>
-            <button
-              type="button"
-              onClick={handleNewGame}
-              className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
-            >
-              Play Again
-            </button>
+            {isLoggedIn ? (
+              <>
+                <form onSubmit={handleSaveGame}>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <i className="fa-solid fa-floppy-disk mr-2" />
+                    {saving ? 'Saving...' : 'Save Match & View Profile'}
+                  </button>
+                </form>
+                <button
+                  type="button"
+                  onClick={handleNewGame}
+                  className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+                >
+                  Play Again
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleNewGame}
+                  className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+                >
+                  <i className="fa-solid fa-rotate-right mr-2" />
+                  Play Again
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('ui-click', soundMuted);
+                    if (isFullscreen) {
+                      setIsFullscreen(false);
+                      if (document.fullscreenElement) {
+                        void document.exitFullscreen().catch(() => {});
+                      }
+                    }
+                    onNavigate('/login');
+                  }}
+                  className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+                >
+                  Sign In to Save History
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => {
                 playSound('ui-click', soundMuted);
+                if (isFullscreen) {
+                  setIsFullscreen(false);
+                  if (document.fullscreenElement) {
+                    void document.exitFullscreen().catch(() => {});
+                  }
+                }
                 onNavigate('/');
               }}
               className="w-full min-h-[44px] text-center text-xs text-slate-400 hover:text-white py-1 cursor-pointer"
             >
-              Return to Arena without Saving
+              Return to Arena
             </button>
           </div>
         )}
@@ -1000,8 +1202,14 @@ export const GamePage: React.FC<GamePageProps> = ({
 
       {/* Pawn Promotion Modal */}
       {pendingPromotion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
-          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-700 shadow-2xl space-y-4 animate-modal-pop">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
+          onClick={() => setPendingPromotion(null)}
+        >
+          <div
+            className="bg-slate-900 p-6 rounded-2xl border border-slate-700 shadow-2xl space-y-4 animate-modal-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-center text-base font-semibold text-white">
               Choose Promotion Piece
             </h3>
@@ -1027,6 +1235,13 @@ export const GamePage: React.FC<GamePageProps> = ({
                 );
               })}
             </div>
+            <button
+              type="button"
+              onClick={() => setPendingPromotion(null)}
+              className="w-full min-h-[40px] text-xs text-slate-400 hover:text-white cursor-pointer"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}

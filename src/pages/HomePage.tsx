@@ -4,7 +4,8 @@ import { MiniBoardPreview } from '../components/MiniBoardPreview.tsx';
 import type { AppSettings, UserStats } from '../types.ts';
 
 interface HomePageProps {
-  username: string;
+  username: string | null;
+  isLoggedIn: boolean;
   soundMuted: boolean;
   appSettings: AppSettings;
   onNavigate: (path: string) => void;
@@ -12,6 +13,7 @@ interface HomePageProps {
 
 export const HomePage: React.FC<HomePageProps> = ({
   username,
+  isLoggedIn,
   soundMuted,
   appSettings,
   onNavigate,
@@ -19,6 +21,10 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [stats, setStats] = useState<UserStats | null>(null);
 
   useEffect(() => {
+    if (!isLoggedIn) {
+      setStats(null);
+      return;
+    }
     let active = true;
     fetch('/api/profile')
       .then((res) => (res.ok ? res.json() : null))
@@ -31,7 +37,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isLoggedIn]);
 
   const totalMatches = stats ? stats.win + stats.loss + stats.draw : 0;
 
@@ -50,7 +56,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
           <div className="space-y-2.5">
             <p className="text-sm font-medium text-emerald-400">
-              Welcome back, {username}
+              {isLoggedIn && username
+                ? `Welcome back, ${username}`
+                : 'Play instantly · No signup required'}
             </p>
             <h1 className="text-3xl sm:text-4xl font-bold text-white leading-tight [text-wrap:balance]">
               Ready for your next match
@@ -99,16 +107,29 @@ export const HomePage: React.FC<HomePageProps> = ({
               <i className="fa-solid fa-robot mr-2" />
               {appSettings.aiModeEnabled ? 'Play vs. Robot' : 'Robot Mode Paused'}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                playSound('ui-click', soundMuted);
-                onNavigate('/profile');
-              }}
-              className="min-h-[44px] px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Match History
-            </button>
+            {isLoggedIn ? (
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('ui-click', soundMuted);
+                  onNavigate('/profile');
+                }}
+                className="min-h-[44px] px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Match History
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('ui-click', soundMuted);
+                  onNavigate('/login');
+                }}
+                className="min-h-[44px] px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Sign In (Optional)
+              </button>
+            )}
           </div>
         </div>
 

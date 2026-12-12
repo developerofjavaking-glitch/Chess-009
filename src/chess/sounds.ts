@@ -37,7 +37,9 @@ export function playSound(name: SoundEffectName, muted = false): void {
       audio.volume = name === 'ui-click' ? 0.55 : 0.8;
       audioCache[name] = audio;
     }
-    audio.currentTime = 0;
+    if (audio.readyState >= 1) {
+      audio.currentTime = 0;
+    }
     void audio.play().catch(() => {
       // Ignore browser autoplay restrictions before first user gesture
     });

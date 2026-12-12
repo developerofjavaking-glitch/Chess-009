@@ -3,7 +3,8 @@ import type { GameHistoryItem, UserStats } from '../types.ts';
 import { playSound } from '../chess/sounds.ts';
 
 interface ProfilePageProps {
-  username: string;
+  username: string | null;
+  isLoggedIn: boolean;
   initialMessage?: string;
   soundMuted: boolean;
   onNavigate: (path: string) => void;
@@ -11,15 +12,20 @@ interface ProfilePageProps {
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   username,
+  isLoggedIn,
   initialMessage = '',
   soundMuted,
   onNavigate,
 }) => {
   const [stats, setStats] = useState<UserStats>({ win: 0, loss: 0, draw: 0 });
   const [history, setHistory] = useState<GameHistoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isLoggedIn);
 
   useEffect(() => {
+    if (!isLoggedIn) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     fetch('/api/profile')
       .then((res) => (res.ok ? res.json() : null))
@@ -35,7 +41,47 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isLoggedIn]);
+
+  if (!isLoggedIn) {
+    return (
+      <div className="max-w-lg mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 text-center space-y-5 pb-16 md:pb-8 animate-page-enter">
+        <div className="w-12 h-12 mx-auto rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xl">
+          <i className="fa-solid fa-chess-knight" />
+        </div>
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold text-white">Playing as Guest</h1>
+          <p className="text-sm text-slate-400 leading-relaxed">
+            No account is needed to play against the ChessKid Bot or friends.
+            Create an optional account anytime if you want to save your match
+            history and W/L/D stats.
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              playSound('ui-click', soundMuted);
+              onNavigate('/game?mode=ai');
+            }}
+            className="flex-1 min-h-[44px] px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm rounded-xl transition-colors cursor-pointer"
+          >
+            Play Now
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playSound('ui-click', soundMuted);
+              onNavigate('/login');
+            }}
+            className="flex-1 min-h-[44px] px-5 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-medium text-sm rounded-xl transition-colors cursor-pointer"
+          >
+            Sign In / Sign Up
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const totalMatches = stats.win + stats.loss + stats.draw;
 

@@ -290,12 +290,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </form>
           )}
 
-          <div className="mt-8 pt-6 border-t border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-400">
-            <span>
-              {allowSignups
-                ? 'New to ChessKid? Create a free account above.'
-                : 'Existing players can sign in above.'}
-            </span>
+          <div className="mt-8 pt-6 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/');
+              }}
+              className="min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Play as Guest
+            </button>
             <button
               type="button"
               onClick={() => {

@@ -98,9 +98,9 @@ export function findBestAIMove(
       return move;
     }
 
-    let score = evaluateBoard(tempLogic);
+    let score = tempLogic.isStalemate('white') ? 0 : evaluateBoard(tempLogic);
 
-    if (difficulty === 'tactical') {
+    if (difficulty === 'tactical' && !tempLogic.isStalemate('white')) {
       const replies = getAllPossibleMoves(tempLogic, 'white');
       if (replies.length > 0) {
         let worstReplyScore = Infinity;
@@ -127,7 +127,9 @@ export function findBestAIMove(
             worstReplyScore = -9999;
             break;
           }
-          const replyScore = evaluateBoard(replyLogic);
+          const replyScore = replyLogic.isStalemate('black')
+            ? 0
+            : evaluateBoard(replyLogic);
           if (replyScore < worstReplyScore) {
             worstReplyScore = replyScore;
           }

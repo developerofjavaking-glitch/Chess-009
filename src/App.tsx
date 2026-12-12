@@ -273,7 +273,30 @@ export const App: React.FC = () => {
     );
   }
 
-  if (cleanPath === '/login' || cleanPath === '/login.php' || !user) {
+  if (cleanPath === '/login' || cleanPath === '/login.php') {
+    if (user) {
+      return (
+        <div className="min-h-screen bg-[#0f172a] text-slate-100">
+          <Navbar
+            isLoggedIn={true}
+            currentPath="/"
+            currentMode={mode}
+            soundMuted={soundMuted}
+            onNavigate={navigate}
+            onLogout={handleUserLogout}
+          />
+          <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8">
+            <HomePage
+              username={user.username}
+              isLoggedIn={true}
+              soundMuted={soundMuted}
+              appSettings={appSettings}
+              onNavigate={navigate}
+            />
+          </main>
+        </div>
+      );
+    }
     return (
       <LoginPage
         soundMuted={soundMuted}
@@ -289,6 +312,7 @@ export const App: React.FC = () => {
     content = (
       <GamePage
         mode={mode}
+        isLoggedIn={Boolean(user)}
         aiDifficulty={appSettings.aiDifficulty}
         aiModeEnabled={appSettings.aiModeEnabled}
         hotseatModeEnabled={appSettings.hotseatModeEnabled}
@@ -300,7 +324,8 @@ export const App: React.FC = () => {
   } else if (cleanPath === '/profile' || cleanPath === '/profile.php') {
     content = (
       <ProfilePage
-        username={user.username}
+        username={user?.username || null}
+        isLoggedIn={Boolean(user)}
         initialMessage={profileMessage}
         soundMuted={soundMuted}
         onNavigate={navigate}
@@ -309,7 +334,8 @@ export const App: React.FC = () => {
   } else {
     content = (
       <HomePage
-        username={user.username}
+        username={user?.username || null}
+        isLoggedIn={Boolean(user)}
         soundMuted={soundMuted}
         appSettings={appSettings}
         onNavigate={navigate}
