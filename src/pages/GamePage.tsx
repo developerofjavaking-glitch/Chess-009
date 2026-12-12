@@ -321,18 +321,19 @@ export const GamePage: React.FC<GamePageProps> = ({
 
   const handleResign = () => {
     const logic = logicRef.current;
-    if (logic.isGameOver) return;
+    if (logic.isGameOver || isAiThinking) return;
     playSound('ui-click', soundMuted);
     clearAiTimer();
     logic.isGameOver = true;
-    const winner = logic.getOpponentColor(logic.currentPlayer);
+    const resigningColor = mode === 'ai' ? 'white' : logic.currentPlayer;
+    const winner = logic.getOpponentColor(resigningColor);
     const winnerLabel = winner.charAt(0).toUpperCase() + winner.slice(1);
     setStatusText(`You resigned. ${winnerLabel} wins.`);
     setSelectedSquare(null);
     setValidMoves([]);
     setIsAiThinking(false);
     setIsGameOver(true);
-    setGameResult(logic.currentPlayer === 'white' ? 'loss' : 'win');
+    setGameResult(resigningColor === 'white' ? 'loss' : 'win');
   };
 
   const handleSaveGame = async (e: React.FormEvent) => {
@@ -502,10 +503,10 @@ export const GamePage: React.FC<GamePageProps> = ({
                     setPendingPromotion(null);
                     executeMove(fromRow, fromCol, toRow, toCol, promo);
                   }}
-                  className="p-2 rounded hover:bg-gray-700 transition-colors cursor-pointer"
+                  className="p-3 rounded bg-gray-400 hover:bg-gray-300 transition-colors cursor-pointer"
                 >
                   <i
-                    className={`fa-solid ${PIECE_ICON_MAP[code]} text-5xl ${
+                    className={`fa-solid ${PIECE_ICON_MAP[code]} text-5xl drop-shadow-[2px_2px_4px_rgba(0,0,0,0.4)] ${
                       pendingPromotion.color === 'white'
                         ? 'text-white'
                         : 'text-gray-900'

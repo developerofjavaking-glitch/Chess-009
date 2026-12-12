@@ -22,12 +22,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   useEffect(() => {
     let active = true;
     fetch('/api/profile')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!active) return;
+        if (!active || !data) return;
         if (data.stats) setStats(data.stats);
         if (data.history) setHistory(data.history);
       })
+      .catch(() => {})
       .finally(() => {
         if (active) setLoading(false);
       });

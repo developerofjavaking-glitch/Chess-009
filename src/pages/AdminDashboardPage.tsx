@@ -18,12 +18,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   useEffect(() => {
     let active = true;
     fetch('/api/admin/dashboard')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!active) return;
+        if (!active || !data) return;
         if (typeof data.totalUsers === 'number') setTotalUsers(data.totalUsers);
         if (typeof data.totalGames === 'number') setTotalGames(data.totalGames);
-      });
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };

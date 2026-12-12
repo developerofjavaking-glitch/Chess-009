@@ -382,7 +382,7 @@ export class GameLogic {
 
     if (includeCastling && !this.hasKingMoved(color)) {
       if (
-        !this.hasRookMoved(row, 7) &&
+        !this.hasRookMoved(row, 7, color) &&
         !this.getPieceAt(row, 5) &&
         !this.getPieceAt(row, 6)
       ) {
@@ -395,7 +395,7 @@ export class GameLogic {
         }
       }
       if (
-        !this.hasRookMoved(row, 0) &&
+        !this.hasRookMoved(row, 0, color) &&
         !this.getPieceAt(row, 1) &&
         !this.getPieceAt(row, 2) &&
         !this.getPieceAt(row, 3)
@@ -517,13 +517,25 @@ export class GameLogic {
     const color = this.getPieceColor(piece);
     if (!color) return false;
 
+    const isEnPassant =
+      this.getPieceType(piece) === 'P' && fromCol !== toCol && !targetPiece;
+    const enPassantCaptured = isEnPassant
+      ? this.getPieceAt(fromRow, toCol)
+      : null;
+
     this.boardState[toRow][toCol] = piece;
     this.boardState[fromRow][fromCol] = null;
+    if (isEnPassant) {
+      this.boardState[fromRow][toCol] = null;
+    }
 
     const inCheck = this.isInCheck(color);
 
     this.boardState[fromRow][fromCol] = piece;
     this.boardState[toRow][toCol] = targetPiece;
+    if (isEnPassant) {
+      this.boardState[fromRow][toCol] = enPassantCaptured;
+    }
 
     return inCheck;
   }
@@ -564,12 +576,19 @@ export class GameLogic {
     return this.moveHistory.some((m) => m.piece === king);
   }
 
-  hasRookMoved(row: number, col: number): boolean {
+  hasRookMoved(row: number, col: number, color: PieceColor): boolean {
     const rook = this.boardState[row][col];
-    if (!rook) return true;
+    if (
+      !rook ||
+      this.getPieceColor(rook) !== color ||
+      this.getPieceType(rook) !== 'R'
+    ) {
+      return true;
+    }
     return this.moveHistory.some(
       (m) =>
-        m.piece === rook && m.from.fromRow === row && m.from.fromCol === col
+        (m.from.fromRow === row && m.from.fromCol === col) ||
+        (m.to.toRow === row && m.to.toCol === col)
     );
   }
 

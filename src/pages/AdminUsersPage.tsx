@@ -21,10 +21,13 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
   const loadUsers = async () => {
     try {
       const res = await fetch('/api/admin/users');
+      if (!res.ok) return;
       const data = await res.json();
       if (data.users) {
         setUsers(data.users);
       }
+    } catch {
+      // Ignore transient network errors
     } finally {
       setLoading(false);
     }

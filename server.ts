@@ -256,6 +256,10 @@ app.delete(
   }
 );
 
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'Not found.' });
+});
+
 // --- VITE DEV MIDDLEWARE / PROD STATIC ---
 
 async function startServer() {
@@ -279,4 +283,9 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  void startServer();
+}
+
+export { app };
+export default app;

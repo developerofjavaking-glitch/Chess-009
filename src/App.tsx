@@ -74,11 +74,16 @@ export const App: React.FC = () => {
   useEffect(() => {
     let active = true;
     fetch('/api/auth/me')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!active) return;
+        if (!active || !data) return;
         setUser(data.user || null);
         setIsAdmin(Boolean(data.admin));
+      })
+      .catch(() => {
+        if (!active) return;
+        setUser(null);
+        setIsAdmin(false);
       })
       .finally(() => {
         if (active) setAuthLoaded(true);

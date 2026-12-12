@@ -21,6 +21,7 @@ export function preloadSounds(): void {
     if (!audioCache[key]) {
       const audio = new Audio(SOUND_PATHS[key]);
       audio.preload = 'auto';
+      audio.volume = key === 'ui-click' ? 0.55 : 0.8;
       audioCache[key] = audio;
     }
   });
@@ -29,11 +30,15 @@ export function preloadSounds(): void {
 export function playSound(name: SoundEffectName, muted = false): void {
   if (muted || typeof window === 'undefined') return;
   try {
-    const base = audioCache[name] ?? new Audio(SOUND_PATHS[name]);
-    audioCache[name] = base;
-    const instance = base.cloneNode(true) as HTMLAudioElement;
-    instance.volume = name === 'ui-click' ? 0.55 : 0.8;
-    void instance.play().catch(() => {
+    let audio = audioCache[name];
+    if (!audio) {
+      audio = new Audio(SOUND_PATHS[name]);
+      audio.preload = 'auto';
+      audio.volume = name === 'ui-click' ? 0.55 : 0.8;
+      audioCache[name] = audio;
+    }
+    audio.currentTime = 0;
+    void audio.play().catch(() => {
       // Ignore browser autoplay restrictions before first user gesture
     });
   } catch {
