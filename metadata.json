@@ -1,0 +1,5 @@
+{
+  "name": "CheckMate Web",
+  "description": "A chess web application featuring Play vs. Robot (AI), Play vs. Human (hotseat), player accounts with match history, and an admin panel.",
+  "requestFramePermissions": []
+}
