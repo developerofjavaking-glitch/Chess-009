@@ -9,14 +9,18 @@ import type {
   SquareCoord,
 } from '../chess/gameLogic.ts';
 import { findBestAIMove } from '../chess/gameAi.ts';
+import { CHESS_MASTERS, getMasterById } from '../chess/masters.ts';
 import { playSound } from '../chess/sounds.ts';
 import { ChessPiece, PIECE_VALUES } from '../components/ChessPiece.tsx';
-import type { AIDifficulty, GameMode, GameResult } from '../types.ts';
+import { MasterEmblem } from '../components/MasterEmblem.tsx';
+import type { AIDifficulty, GameMode, GameResult, MasterId } from '../types.ts';
 
 interface GamePageProps {
   mode: GameMode;
   isLoggedIn: boolean;
   aiDifficulty: AIDifficulty;
+  initialMasterId?: MasterId | null;
+  initialDifficultyOverride?: AIDifficulty | null;
   aiModeEnabled: boolean;
   hotseatModeEnabled: boolean;
   soundMuted: boolean;
@@ -71,6 +75,8 @@ export const GamePage: React.FC<GamePageProps> = ({
   mode,
   isLoggedIn,
   aiDifficulty,
+  initialMasterId = null,
+  initialDifficultyOverride = null,
   aiModeEnabled,
   hotseatModeEnabled,
   soundMuted,
@@ -86,8 +92,20 @@ export const GamePage: React.FC<GamePageProps> = ({
   const moveListEndRef = useRef<HTMLDivElement | null>(null);
   const soundMutedRef = useRef(soundMuted);
   soundMutedRef.current = soundMuted;
-  const aiDifficultyRef = useRef(aiDifficulty);
-  aiDifficultyRef.current = aiDifficulty;
+
+  const [selectedMasterId, setSelectedMasterId] = useState<MasterId | null>(
+    initialMasterId
+  );
+  const [selectedBotDifficulty, setSelectedBotDifficulty] =
+    useState<AIDifficulty>(initialDifficultyOverride || aiDifficulty);
+  const [showOpponentModal, setShowOpponentModal] = useState(false);
+
+  const activeMaster =
+    mode === 'ai' ? getMasterById(selectedMasterId) : null;
+  const activeMasterRef = useRef<MasterId | null>(selectedMasterId);
+  activeMasterRef.current = selectedMasterId;
+  const effectiveDifficultyRef = useRef<AIDifficulty>(selectedBotDifficulty);
+  effectiveDifficultyRef.current = selectedBotDifficulty;
 
   // Drift-free elapsed play time refs
   const activeStartMsRef = useRef<number | null>(null);
@@ -160,12 +178,14 @@ export const GamePage: React.FC<GamePageProps> = ({
   }, [resetPlayTimer]);
 
   useEffect(() => {
+    setSelectedMasterId(initialMasterId);
+    setSelectedBotDifficulty(initialDifficultyOverride || aiDifficulty);
     resetBoardState();
     playSound('game-start', soundMutedRef.current);
     return () => {
       clearAiTimer();
     };
-  }, [mode, resetBoardState]);
+  }, [mode, initialMasterId, initialDifficultyOverride, aiDifficulty, resetBoardState]);
 
   // Accurate drift-free play timer
   const hasMoves = moveTokens.length > 0;
@@ -356,7 +376,11 @@ export const GamePage: React.FC<GamePageProps> = ({
           isInCheck: currentLogic.isInCheck('black'),
         };
 
-        const aiMove = findBestAIMove(currentLogic, aiDifficultyRef.current);
+        const aiMove = findBestAIMove(
+          currentLogic,
+          effectiveDifficultyRef.current,
+          activeMasterRef.current
+        );
         if (aiMove) {
           const movingPiece = currentLogic.getPieceAt(
             aiMove.from.row,
@@ -675,7 +699,9 @@ export const GamePage: React.FC<GamePageProps> = ({
       mode === 'ai'
         ? isWhiteSide
           ? 'You (White)'
-          : 'ChessKid Bot (Black)'
+          : activeMaster
+            ? `${activeMaster.name} (${activeMaster.rating})`
+            : `ChessKid Bot · ${selectedBotDifficulty}`
         : isWhiteSide
           ? 'Player 1 (White)'
           : 'Player 2 (Black)';
@@ -689,31 +715,37 @@ export const GamePage: React.FC<GamePageProps> = ({
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
-              isWhiteSide
-                ? 'bg-slate-100 border-slate-300 text-slate-900'
-                : 'bg-slate-800 border-slate-700 text-slate-200'
-            }`}
-          >
-            <i
-              className={`fa-solid ${
-                mode === 'ai' && !isWhiteSide ? 'fa-robot' : 'fa-chess-king'
-              } text-xs`}
-            />
-          </div>
+          {mode === 'ai' && !isWhiteSide && activeMaster ? (
+            <MasterEmblem master={activeMaster} size="sm" />
+          ) : (
+            <div
+              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+                isWhiteSide
+                  ? 'bg-slate-100 border-slate-300 text-slate-900'
+                  : 'bg-slate-800 border-slate-700 text-slate-200'
+              }`}
+            >
+              <i
+                className={`fa-solid ${
+                  mode === 'ai' && !isWhiteSide ? 'fa-robot' : 'fa-chess-king'
+                } text-xs`}
+              />
+            </div>
+          )}
           <div className="min-w-0">
             <p className="text-xs sm:text-sm font-semibold text-white truncate">
               {label}
             </p>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-400 truncate">
               {isGameOver
                 ? 'Match ended'
                 : isTurn
                   ? mode === 'ai' && !isWhiteSide && isAiThinking
                     ? 'Thinking...'
                     : 'To move'
-                  : 'Waiting'}
+                  : mode === 'ai' && !isWhiteSide && activeMaster
+                    ? activeMaster.styleLabel
+                    : 'Waiting'}
             </p>
           </div>
         </div>
@@ -768,21 +800,36 @@ export const GamePage: React.FC<GamePageProps> = ({
             isFullscreen ? 'flex' : 'flex lg:hidden'
           } items-center justify-between gap-2 px-1 text-xs text-slate-300`}
         >
-          <span
-            className={`font-medium truncate ${
-              isInCheck && !isGameOver
-                ? 'text-red-300'
-                : isGameOver
-                  ? 'text-emerald-300'
-                  : 'text-slate-200'
-            }`}
-          >
-            {isFullscreen
-              ? statusText
-              : mode === 'ai'
-                ? `Robot · ${aiDifficulty}`
-                : 'Hotseat Match'}
-          </span>
+          {!isFullscreen && mode === 'ai' ? (
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                setShowOpponentModal(true);
+              }}
+              className="min-h-[36px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-medium text-slate-200 flex items-center gap-1.5 truncate cursor-pointer"
+            >
+              <i className="fa-solid fa-crown text-amber-400 text-[10px] shrink-0" />
+              <span className="truncate">
+                {activeMaster
+                  ? `${activeMaster.name} · ${activeMaster.rating}`
+                  : `Robot · ${selectedBotDifficulty}`}
+              </span>
+              <i className="fa-solid fa-chevron-down text-[10px] text-slate-400 shrink-0" />
+            </button>
+          ) : (
+            <span
+              className={`font-medium truncate ${
+                isInCheck && !isGameOver
+                  ? 'text-red-300'
+                  : isGameOver
+                    ? 'text-emerald-300'
+                    : 'text-slate-200'
+              }`}
+            >
+              {isFullscreen ? statusText : 'Hotseat Match'}
+            </span>
+          )}
           <div className="flex items-center gap-2 shrink-0">
             <span className="font-notation text-slate-200 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800">
               {formatDuration(elapsedSeconds)}
@@ -1055,11 +1102,13 @@ export const GamePage: React.FC<GamePageProps> = ({
       {!isFullscreen && (
         <div className="w-full max-w-[500px] lg:w-88 bg-slate-900 border border-slate-800 p-4 sm:p-6 rounded-2xl space-y-4">
           <div className="hidden lg:flex items-center justify-between border-b border-slate-800 pb-3">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-xl font-bold text-white">Match Control</h2>
-              <p className="text-xs text-slate-400 capitalize">
+              <p className="text-xs text-slate-400 capitalize truncate">
                 {mode === 'ai'
-                  ? `Robot Match · ${aiDifficulty}`
+                  ? activeMaster
+                    ? `vs. ${activeMaster.name} · ${activeMaster.styleLabel}`
+                    : `Robot Match · ${selectedBotDifficulty}`
                   : 'Hotseat Match'}
               </p>
             </div>
@@ -1091,6 +1140,27 @@ export const GamePage: React.FC<GamePageProps> = ({
               </button>
             </div>
           </div>
+
+          {mode === 'ai' && (
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                setShowOpponentModal(true);
+              }}
+              className="w-full min-h-[42px] px-3.5 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl flex items-center justify-between gap-2 text-xs font-medium text-slate-200 cursor-pointer"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <i className="fa-solid fa-crown text-amber-400" />
+                <span className="truncate">
+                  {activeMaster
+                    ? `${activeMaster.name} (${activeMaster.rating})`
+                    : `Standard Bot (${selectedBotDifficulty})`}
+                </span>
+              </span>
+              <span className="text-emerald-400 shrink-0">Change</span>
+            </button>
+          )}
 
           {/* Status Banner */}
           <div
@@ -1268,6 +1338,109 @@ export const GamePage: React.FC<GamePageProps> = ({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Opponent Switcher Modal (World Masters + Classic Bots) */}
+      {showOpponentModal && mode === 'ai' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-xs p-4"
+          onClick={() => setShowOpponentModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[85dvh] overflow-y-auto animate-modal-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-white">
+                  Choose AI Opponent
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Selecting a new opponent starts a fresh board.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOpponentModal(false)}
+                className="min-h-[38px] px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-400">
+                World-Famous Grandmasters
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {CHESS_MASTERS.map((master) => {
+                  const isCurrent = selectedMasterId === master.id;
+                  return (
+                    <button
+                      key={master.id}
+                      type="button"
+                      onClick={() => {
+                        playSound('ui-click', soundMuted);
+                        setShowOpponentModal(false);
+                        onNavigate(`/game?mode=ai&master=${master.id}`);
+                      }}
+                      className={`text-left p-3 rounded-xl border transition-colors cursor-pointer flex items-center gap-3 ${
+                        isCurrent
+                          ? 'bg-emerald-500/10 border-emerald-500/60'
+                          : 'bg-slate-950/80 hover:bg-slate-800 border-slate-800'
+                      }`}
+                    >
+                      <MasterEmblem master={master} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">
+                          {master.name} ·{' '}
+                          <span className="font-notation text-emerald-400">
+                            {master.rating}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {master.styleLabel}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-800">
+              <p className="text-xs font-semibold text-slate-400">
+                Standard Training Bots
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(['casual', 'balanced', 'tactical'] as AIDifficulty[]).map(
+                  (lvl) => {
+                    const isCurrent =
+                      !selectedMasterId && selectedBotDifficulty === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => {
+                          playSound('ui-click', soundMuted);
+                          setShowOpponentModal(false);
+                          onNavigate(`/game?mode=ai&difficulty=${lvl}`);
+                        }}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-medium capitalize cursor-pointer ${
+                          isCurrent
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-semibold'
+                            : 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-200'
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -1,10 +1,10 @@
 <div align="center">
 
-![CheckMate Web Animated Banner](./docs/banner.svg)
+![ChessKid Animated Banner](./docs/banner.svg)
 
 # ♟️ ChessKid
 
-**A full-stack TypeScript chess application built with React TSX, Vite, Tailwind CSS, and an Express (`tsx`) backend — featuring an AI opponent, hotseat mode, preloaded sound effects, player accounts, and an admin panel.**
+**A full-stack TypeScript chess application built with React TSX, Vite, Tailwind CSS, and an Express (`tsx`) backend — featuring World-Famous Grandmaster AI personalities, an interactive Learn Chess Academy, Daily Challenges, Hotseat play, board-only fullscreen mode, preloaded sound effects, and a mobile-ready Admin Panel.**
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-TSX-61DAFB?style=for-the-badge&logo=react&logoColor=black)
@@ -21,7 +21,7 @@
 
 <div align="center">
 
-![CheckMate Web Gameplay Demo](./docs/checkmate-demo.gif)
+![ChessKid Gameplay Demo](./docs/checkmate-demo.gif)
 
 *Live chessboard interaction: legal move highlights, piece captures, check detection, and checkmate flow.*
 
@@ -31,23 +31,26 @@
 
 ## ✨ Features
 
-- **Play vs. Robot (AI)**: Single-player mode against an automated Black opponent (`src/chess/gameAi.ts`) with piece-value board evaluation and simulated thinking delay.
-- **Play vs. Human (Hotseat)**: Two-player local chess on the same board with click-to-move and drag-and-drop support.
+- **Instant Guest Play (No Mandatory Login)**: Open ChessKid and start playing immediately against Grandmaster AIs, training bots, friends, lessons, or daily challenges. Signing in is optional for saving match history.
+- **Play vs. World-Famous Grandmasters (`/masters` & `src/chess/masters.ts`)**:
+  - Challenge 8 legendary AI personalities tuned with distinct evaluation heuristics, alpha-beta 2-ply lookahead, and signature opening responses (`Magnus Carlsen`, `Mikhail Tal`, `Garry Kasparov`, `Bobby Fischer`, `Judit Polgar`, `Jose Raul Capablanca`, `Viswanathan Anand`, and `Hikaru Nakamura`).
+  - Switch seamlessly between Grandmasters and Classic Training Bots (`casual`, `balanced`, `tactical`) directly from the arena or inside an active match.
+- **Learn Chess Academy (`/learn` & `src/chess/lessonsData.ts`)**:
+  - 12 interactive on-board lessons across **Piece Mastery**, **Tactical Weapons** (Knight Forks, Absolute Pins, File Skewers, Discovered Checks), and **Checkmate Patterns** (Back Rank, Promotion, Supported Queen, Smothered Mate) with hints and local completion tracking.
+- **Daily Challenge & Puzzle Vault (`/daily` & `src/chess/puzzlesData.ts`)**:
+  - Date-seeded daily checkmate puzzles (`Mate in 1` and `Mate in 2` combinations with forced opponent replies), daily streak tracking, 2-step progressive hints, and 12 browsable bonus challenges.
+- **Play vs. Human (Hotseat)**: Two-player local chess on the same board with click-to-move, drag-and-drop, board flip, move undo, and 2-tap resign confirmation.
+- **Board-Only Fullscreen & Accurate Match Timer (`src/pages/GamePage.tsx`)**:
+  - Focus exclusively on the 8x8 chessboard, player bars, and essential board controls without page chrome or sidebars.
+  - Drift-free elapsed play timer that starts on move one and pauses cleanly on game over.
 - **Full Chess Rules Engine (`src/chess/gameLogic.ts`)**:
-  - Legal move validation for Pawn, Rook, Knight, Bishop, Queen, and King
-  - Castling (kingside & queenside with attacked-square and rook-movement checks)
-  - En passant captures (including horizontal pin safety checks)
-  - Pawn promotion modal (`Q`, `R`, `B`, `N`)
-  - Check, Checkmate, and Stalemate detection
+  - Complete legal move validation, castling (with attacked-square and rook-movement checks), en passant (including horizontal pin checks), pawn promotion (`Q`, `R`, `B`, `N`), check, checkmate, and stalemate detection.
 - **Preloaded Sound Effects (`src/chess/sounds.ts`)**:
-  - `game-start.mp3` on match start / restart
-  - `move.mp3` on standard moves & castling
-  - `capture.mp3` on captures & en passant
-  - `check.mp3` on check & checkmate
-  - `ui-click.mp3` on button & navigation interactions
-  - Mute/unmute toggle in the navigation bar
-- **Player Accounts & Profile History**: Sign up, log in, save completed/resigned games, view Win/Loss/Draw stats, and review recent match history.
-- **Admin Panel (`/admin`)**: Accessible directly via `/admin` (plus `/admin/users`, `/admin/matches`, `/admin/controls`) with mobile thumb-zone navigation, live app controls (Maintenance Mode, Signup toggle, Bot/Human mode toggles, AI Difficulty `casual`/`balanced`/`tactical`, Arena Announcements), player creation/suspension/deletion, and match log moderation.
+  - `game-start.mp3`, `move.mp3`, `capture.mp3`, `check.mp3`, and `ui-click.mp3` with a mute/unmute toggle.
+- **Social Link Share Cards**:
+  - OpenGraph and Twitter Card meta tags (`public/chesskid-og.jpg` & `public/chesskid-logo.jpg`) dynamically resolved to absolute URLs by `server.ts`.
+- **Admin Panel (`/admin`)**:
+  - Accessible directly via `/admin` (plus `/admin/users`, `/admin/matches`, `/admin/controls`) with mobile thumb-zone navigation, live app controls (Maintenance Mode, Signup toggle, Bot/Human mode toggles, AI Difficulty, Arena Announcements), player creation/suspension/deletion, and match log moderation.
 
 ---
 
@@ -61,6 +64,9 @@
 │   ├── banner.svg                   # Animated SVG header banner for README
 │   └── checkmate-demo.gif           # Animated gameplay preview GIF
 ├── public/
+│   ├── chesskid-logo.jpg            # ChessKid square icon & social emblem asset
+│   ├── chesskid-og.jpg              # OpenGraph / Telegram / Twitter link preview banner
+│   ├── favicon.svg                  # Vector browser tab icon
 │   └── sounds/
 │       ├── capture.mp3              # Audio played when capturing a piece
 │       ├── check.mp3                # Audio played on check or checkmate
@@ -69,34 +75,43 @@
 │       └── ui-click.mp3             # Audio played on UI button clicks
 ├── src/
 │   ├── chess/
-│   │   ├── gameAi.ts                # AI move search with casual, balanced, and tactical modes
-│   │   ├── gameLogic.ts             # Complete chess rules, move validation, check/mate detection
+│   │   ├── gameAi.ts                # Alpha-beta 2-ply AI move search + Grandmaster heuristics
+│   │   ├── gameLogic.ts             # Complete chess rules, FEN-like placement loader, check/mate engine
+│   │   ├── lessonsData.ts           # 12 interactive Learn Chess curriculum lessons
+│   │   ├── masters.ts               # 8 world-famous Grandmaster profiles, openings & AI weights
+│   │   ├── puzzlesData.ts           # 12 curated Daily & Bonus tactical/checkmate challenges
 │   │   └── sounds.ts                # Audio preloader and playback manager
 │   ├── components/
 │   │   ├── AdminLayout.tsx          # Responsive admin sidebar & mobile bottom navigation shell
 │   │   ├── ChessKidLogo.tsx         # ChessKid brand mark & wordmark component
-│   │   └── Navbar.tsx               # Responsive player header & mobile bottom tab bar
+│   │   ├── ChessPiece.tsx           # Custom Staunton vector SVG chess pieces & material values
+│   │   ├── MasterEmblem.tsx         # Geometric SVG monogram emblem for Grandmasters
+│   │   ├── MiniBoardPreview.tsx     # Animated miniature preview board for the Arena hero
+│   │   └── Navbar.tsx               # Responsive 3-zone header & 5-tab mobile bottom bar
 │   ├── pages/
 │   │   ├── AdminControlsPage.tsx    # Live maintenance, signups, AI difficulty & banner controls
 │   │   ├── AdminDashboardPage.tsx   # Admin overview KPIs, quick toggles & recent matches
 │   │   ├── AdminLoginPage.tsx       # Admin authentication screen with direct /admin redirect
 │   │   ├── AdminMatchesPage.tsx     # Filterable match logs, move inspector & moderation
 │   │   ├── AdminUsersPage.tsx       # Mobile-friendly player cards, add player & suspend/delete
-│   │   ├── GamePage.tsx             # Interactive 8x8 chessboard, drag/drop, promotion modal, AI turn
-│   │   ├── HomePage.tsx             # Mode selection screen with live admin announcements
-│   │   ├── LoginPage.tsx            # Tabbed player Login & Sign Up screen
-│   │   └── ProfilePage.tsx          # Player W/L/D stats and recent game history table
+│   │   ├── DailyChallengePage.tsx   # Date-seeded daily puzzle board, streak tracker & puzzle vault
+│   │   ├── GamePage.tsx             # 8x8 chessboard, Grandmaster switcher, board-only fullscreen & timer
+│   │   ├── HomePage.tsx             # Arena hub with Grandmasters, Learn, Daily, Robot & Hotseat modes
+│   │   ├── LearnPage.tsx            # Interactive Chess Academy with track filters & hints
+│   │   ├── LoginPage.tsx            # Optional tabbed player Sign In & Sign Up screen
+│   │   ├── MastersPage.tsx          # Filterable Grandmaster roster & training bots showcase
+│   │   └── ProfilePage.tsx          # Player W/L/D stats, guest state & recent match history
 │   ├── App.tsx                      # Client-side router, live settings, auth & page orchestration
-│   ├── index.css                    # Tailwind CSS v4 entry (@import "tailwindcss";) and base theme
+│   ├── index.css                    # Tailwind CSS v4 entry (@import "tailwindcss";) & animations
 │   ├── main.tsx                     # React DOM mount entry point
 │   └── types.ts                     # Shared TypeScript interfaces and types
 ├── .env.example                     # Example environment variables
 ├── db.ts                            # Typed in-memory store for users, admins, games & app settings
-├── index.html                       # Vite HTML entry point with Font Awesome & meta tags
+├── index.html                       # Vite HTML entry point with Font Awesome & OG/Twitter meta tags
 ├── metadata.json                    # Application metadata
 ├── package.json                     # Scripts (tsx dev, vite build, tsc lint) and dependencies
 ├── README.md                        # Project documentation
-├── server.ts                        # Express + session API server & Vite dev/prod static host
+├── server.ts                        # Express + session API server, OG meta injector & static host
 ├── tsconfig.json                    # TypeScript configuration covering client, server, and api
 ├── vercel.json                      # Vercel build, output directory, and API/SPA rewrite rules
 └── vite.config.ts                   # Vite configuration with React & Tailwind CSS plugins
@@ -164,7 +179,7 @@ NODE_ENV=production npm start
 
 This repository includes `vercel.json` and `api/index.ts` configured for Vercel:
 
-- **Static Frontend**: Built via `npm run build` into `dist/` (including `/sounds/*.mp3` from `public/sounds/`).
+- **Static Frontend**: Built via `npm run build` into `dist/` (including `/sounds/*.mp3` and social assets from `public/`).
 - **Serverless API**: All `/api/*` requests rewrite to `/api/index` (`api/index.ts` → `server.ts`).
 - **SPA Fallback**: All non-asset, non-API routes rewrite to `/index.html`.
 
@@ -178,4 +193,4 @@ This repository includes `vercel.json` and `api/index.ts` configured for Vercel:
    - `CHECKMATE_ADMIN_USERNAME` (default: `admin`)
    - `CHECKMATE_ADMIN_PASSWORD` (default: `admin123`)
 
-> **Note:** User accounts, game history, and sessions currently use the in-memory store in `db.ts`. In serverless environments, data resets across cold starts unless connected to a persistent database.
+> **Note:** User accounts, game history, and sessions currently use the in-memory store in `db.ts`. Learn Chess progress and Daily Challenge streaks persist in browser `localStorage`.

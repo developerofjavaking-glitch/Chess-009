@@ -4,14 +4,24 @@ import { ChessKidLogo } from './components/ChessKidLogo.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { GamePage } from './pages/GamePage.tsx';
+import { MastersPage } from './pages/MastersPage.tsx';
+import { LearnPage } from './pages/LearnPage.tsx';
+import { DailyChallengePage } from './pages/DailyChallengePage.tsx';
 import { ProfilePage } from './pages/ProfilePage.tsx';
 import { AdminLoginPage } from './pages/AdminLoginPage.tsx';
 import { AdminDashboardPage } from './pages/AdminDashboardPage.tsx';
 import { AdminUsersPage } from './pages/AdminUsersPage.tsx';
 import { AdminMatchesPage } from './pages/AdminMatchesPage.tsx';
 import { AdminControlsPage } from './pages/AdminControlsPage.tsx';
+import { getMasterById } from './chess/masters.ts';
 import { playSound, preloadSounds } from './chess/sounds.ts';
-import type { AppSettings, AuthUser, GameMode } from './types.ts';
+import type {
+  AIDifficulty,
+  AppSettings,
+  AuthUser,
+  GameMode,
+  MasterId,
+} from './types.ts';
 
 const DEFAULT_SETTINGS: AppSettings = {
   maintenanceMode: false,
@@ -31,11 +41,25 @@ function getCurrentLocationPath(): string {
 function normalizePathname(fullPath: string): {
   pathname: string;
   mode: GameMode;
+  masterId: MasterId | null;
+  difficultyOverride: AIDifficulty | null;
 } {
   const url = new URL(fullPath, window.location.origin);
   const rawMode = url.searchParams.get('mode');
-  const mode: GameMode = rawMode === 'ai' ? 'ai' : 'hotseat';
-  return { pathname: url.pathname, mode };
+  const mode: GameMode = rawMode === 'hotseat' ? 'hotseat' : 'ai';
+  const rawMaster = url.searchParams.get('master');
+  const foundMaster = getMasterById(rawMaster);
+  const rawDiff = url.searchParams.get('difficulty');
+  const difficultyOverride: AIDifficulty | null =
+    rawDiff === 'casual' || rawDiff === 'balanced' || rawDiff === 'tactical'
+      ? rawDiff
+      : null;
+  return {
+    pathname: url.pathname,
+    mode,
+    masterId: foundMaster ? foundMaster.id : null,
+    difficultyOverride,
+  };
 }
 
 export const App: React.FC = () => {
@@ -167,7 +191,8 @@ export const App: React.FC = () => {
     );
   }
 
-  const { pathname, mode } = normalizePathname(locationPath);
+  const { pathname, mode, masterId, difficultyOverride } =
+    normalizePathname(locationPath);
   const cleanPath =
     pathname.length > 1 && pathname.endsWith('/')
       ? pathname.slice(0, -1)
@@ -280,7 +305,6 @@ export const App: React.FC = () => {
           <Navbar
             isLoggedIn={true}
             currentPath="/"
-            currentMode={mode}
             soundMuted={soundMuted}
             onNavigate={navigate}
             onLogout={handleUserLogout}
@@ -314,12 +338,30 @@ export const App: React.FC = () => {
         mode={mode}
         isLoggedIn={Boolean(user)}
         aiDifficulty={appSettings.aiDifficulty}
+        initialMasterId={masterId}
+        initialDifficultyOverride={difficultyOverride}
         aiModeEnabled={appSettings.aiModeEnabled}
         hotseatModeEnabled={appSettings.hotseatModeEnabled}
         soundMuted={soundMuted}
         onToggleSound={handleToggleSound}
         onNavigate={navigate}
       />
+    );
+  } else if (cleanPath === '/masters') {
+    content = (
+      <MastersPage
+        aiModeEnabled={appSettings.aiModeEnabled}
+        soundMuted={soundMuted}
+        onNavigate={navigate}
+      />
+    );
+  } else if (cleanPath === '/learn') {
+    content = (
+      <LearnPage soundMuted={soundMuted} onNavigate={navigate} />
+    );
+  } else if (cleanPath === '/daily') {
+    content = (
+      <DailyChallengePage soundMuted={soundMuted} onNavigate={navigate} />
     );
   } else if (cleanPath === '/profile' || cleanPath === '/profile.php') {
     content = (
@@ -348,7 +390,6 @@ export const App: React.FC = () => {
       <Navbar
         isLoggedIn={Boolean(user)}
         currentPath={cleanPath}
-        currentMode={mode}
         soundMuted={soundMuted}
         onNavigate={navigate}
         onLogout={handleUserLogout}

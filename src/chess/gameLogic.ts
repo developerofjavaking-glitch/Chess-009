@@ -37,6 +37,24 @@ export interface MoveOutcome {
   isGameOver: boolean;
 }
 
+export function algebraicToCoord(square: string): SquareCoord {
+  const fileChar = square.charAt(0).toLowerCase();
+  const rankNum = Number(square.slice(1));
+  const col = 'abcdefgh'.indexOf(fileChar);
+  const row = 8 - rankNum;
+  return { row, col };
+}
+
+export function coordToAlgebraic(row: number, col: number): string {
+  const file = 'abcdefgh'[col] || 'a';
+  return `${file}${8 - row}`;
+}
+
+export interface BoardPlacement {
+  square: string;
+  piece: PieceCode;
+}
+
 export class GameLogic {
   boardState: BoardSquare[][];
   currentPlayer: PieceColor;
@@ -74,6 +92,32 @@ export class GameLogic {
     this.gameStatus = "White's Turn";
     this.moveHistory = [];
     this.capturedPieces = { white: [], black: [] };
+  }
+
+  loadPosition(
+    placements: BoardPlacement[],
+    turn: PieceColor = 'white',
+    preHistory: MoveRecord[] = []
+  ): void {
+    const emptyBoard: BoardSquare[][] = Array.from({ length: 8 }, () =>
+      Array<BoardSquare>(8).fill(null)
+    );
+    for (const item of placements) {
+      const { row, col } = algebraicToCoord(item.square);
+      if (this.isValid(row, col)) {
+        emptyBoard[row][col] = item.piece;
+      }
+    }
+    this.boardState = emptyBoard;
+    this.currentPlayer = turn;
+    this.isGameOver = false;
+    this.moveHistory = preHistory.map((m) => ({
+      ...m,
+      from: { ...m.from },
+      to: { ...m.to },
+    }));
+    this.capturedPieces = { white: [], black: [] };
+    this.updateGameStatus();
   }
 
   clone(): GameLogic {

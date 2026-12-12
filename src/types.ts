@@ -52,3 +52,16 @@ export interface AppSettings {
 
 export type GameMode = 'ai' | 'hotseat';
 export type GameResult = 'win' | 'loss' | 'draw';
+
+export type MasterStyleCategory = 'aggressive' | 'positional' | 'tactical';
+
+export type MasterId =
+  | 'carlsen'
+  | 'tal'
+  | 'kasparov'
+  | 'fischer'
+  | 'polgar'
+  | 'capablanca'
+  | 'anand'
+  | 'nakamura';
+

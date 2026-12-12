@@ -5,7 +5,6 @@ import { playSound } from '../chess/sounds.ts';
 interface NavbarProps {
   isLoggedIn: boolean;
   currentPath: string;
-  currentMode: 'ai' | 'hotseat';
   soundMuted: boolean;
   onNavigate: (path: string) => void;
   onLogout: () => void;
@@ -14,14 +13,23 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   isLoggedIn,
   currentPath,
-  currentMode,
   soundMuted,
   onNavigate,
   onLogout,
 }) => {
   const isHome = currentPath === '/' || currentPath === '/index.php';
   const isGame = currentPath.startsWith('/game');
+  const isMasters = currentPath.startsWith('/masters');
+  const isLearn = currentPath.startsWith('/learn');
+  const isDaily = currentPath.startsWith('/daily');
   const isProfile = currentPath.startsWith('/profile');
+
+  const navLinkClass = (active: boolean) =>
+    `whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer ${
+      active
+        ? 'text-white underline underline-offset-8 decoration-emerald-400 decoration-2'
+        : 'text-slate-300 hover:text-white'
+    }`;
 
   return (
     <>
@@ -47,11 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 playSound('ui-click', soundMuted);
                 onNavigate('/');
               }}
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer ${
-                isHome
-                  ? 'text-white underline underline-offset-8 decoration-emerald-400 decoration-2'
-                  : 'text-slate-300 hover:text-white'
-              }`}
+              className={navLinkClass(isHome)}
             >
               Arena
             </button>
@@ -59,15 +63,31 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => {
                 playSound('ui-click', soundMuted);
-                onNavigate('/game?mode=ai');
+                onNavigate('/masters');
               }}
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer ${
-                isGame
-                  ? 'text-white underline underline-offset-8 decoration-emerald-400 decoration-2'
-                  : 'text-slate-300 hover:text-white'
-              }`}
+              className={navLinkClass(isMasters)}
             >
-              Play Match
+              Masters
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/learn');
+              }}
+              className={navLinkClass(isLearn)}
+            >
+              Learn
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/daily');
+              }}
+              className={navLinkClass(isDaily)}
+            >
+              Daily
             </button>
             <button
               type="button"
@@ -75,11 +95,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 playSound('ui-click', soundMuted);
                 onNavigate('/profile');
               }}
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer ${
-                isProfile
-                  ? 'text-white underline underline-offset-8 decoration-emerald-400 decoration-2'
-                  : 'text-slate-300 hover:text-white'
-              }`}
+              className={navLinkClass(isProfile)}
             >
               Profile
             </button>
@@ -117,7 +133,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Thumb-Zone Bottom Tab Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-13 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-13 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 items-center"
       >
         <button
           type="button"
@@ -129,8 +145,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             isHome ? 'text-emerald-400' : 'text-slate-400'
           }`}
         >
-          <i className="fa-solid fa-house text-base" />
+          <i className="fa-solid fa-house text-sm" />
           <span className="text-[10px] font-medium leading-none">Arena</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            playSound('ui-click', soundMuted);
+            onNavigate('/masters');
+          }}
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+            isMasters ? 'text-emerald-400' : 'text-slate-400'
+          }`}
+        >
+          <i className="fa-solid fa-crown text-sm" />
+          <span className="text-[10px] font-medium leading-none">Masters</span>
         </button>
 
         <button
@@ -140,49 +170,39 @@ export const Navbar: React.FC<NavbarProps> = ({
             onNavigate('/game?mode=ai');
           }}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-            isGame && currentMode === 'ai'
-              ? 'text-emerald-400'
-              : 'text-slate-400'
+            isGame ? 'text-emerald-400' : 'text-slate-400'
           }`}
         >
-          <i className="fa-solid fa-robot text-base" />
-          <span className="text-[10px] font-medium leading-none">Bot</span>
+          <i className="fa-solid fa-chess-knight text-sm" />
+          <span className="text-[10px] font-medium leading-none">Play</span>
         </button>
 
         <button
           type="button"
           onClick={() => {
             playSound('ui-click', soundMuted);
-            onNavigate('/game?mode=hotseat');
+            onNavigate('/learn');
           }}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-            isGame && currentMode === 'hotseat'
-              ? 'text-emerald-400'
-              : 'text-slate-400'
+            isLearn ? 'text-emerald-400' : 'text-slate-400'
           }`}
         >
-          <i className="fa-solid fa-user-friends text-base" />
-          <span className="text-[10px] font-medium leading-none">Human</span>
+          <i className="fa-solid fa-graduation-cap text-sm" />
+          <span className="text-[10px] font-medium leading-none">Learn</span>
         </button>
 
         <button
           type="button"
           onClick={() => {
             playSound('ui-click', soundMuted);
-            onNavigate(isLoggedIn ? '/profile' : '/login');
+            onNavigate('/daily');
           }}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-            isProfile ? 'text-emerald-400' : 'text-slate-400'
+            isDaily ? 'text-emerald-400' : 'text-slate-400'
           }`}
         >
-          <i
-            className={`fa-solid ${
-              isLoggedIn ? 'fa-chart-simple' : 'fa-right-to-bracket'
-            } text-base`}
-          />
-          <span className="text-[10px] font-medium leading-none">
-            {isLoggedIn ? 'Profile' : 'Sign In'}
-          </span>
+          <i className="fa-solid fa-puzzle-piece text-sm" />
+          <span className="text-[10px] font-medium leading-none">Daily</span>
         </button>
       </nav>
     </>
