@@ -740,29 +740,48 @@ export const GamePage: React.FC<GamePageProps> = ({
 
   return (
     <div
-      ref={arenaContainerRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 bg-[#0f172a] overflow-y-auto px-2.5 sm:px-6 py-3 sm:py-5 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-7'
+          ? ''
           : 'max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 sm:gap-7 pb-16 lg:pb-0 animate-page-enter'
       }
     >
-      {/* Main Chess Arena Column */}
+      {/* Main Chessboard Column (Board-Only Target for Fullscreen) */}
       <div
-        className={`w-full space-y-2.5 ${
+        ref={arenaContainerRef}
+        className={
           isFullscreen
-            ? 'max-w-[min(96vw,calc(100dvh-215px))] lg:max-w-[min(660px,calc(100dvh-135px))]'
-            : 'max-w-[500px] lg:max-w-[590px]'
-        }`}
+            ? 'fixed inset-0 z-50 bg-[#0f172a] flex flex-col items-center justify-center p-2 sm:p-3 overflow-y-auto'
+            : 'w-full max-w-[500px] lg:max-w-[590px] flex flex-col space-y-2'
+        }
       >
-        {/* Compact Mobile Top Match Strip (also shown in Desktop Fullscreen) */}
+        <div
+          className={
+            isFullscreen
+              ? 'w-full max-w-[min(95vw,calc(100dvh-230px))] sm:max-w-[min(92vw,calc(100dvh-250px))] flex flex-col space-y-2 my-auto'
+              : 'w-full flex flex-col space-y-2'
+          }
+        >
+        {/* Compact Top Strip (Mobile always, Desktop when Fullscreen) */}
         <div
           className={`${
             isFullscreen ? 'flex' : 'flex lg:hidden'
           } items-center justify-between gap-2 px-1 text-xs text-slate-300`}
         >
-          <span className="font-medium capitalize truncate">
-            {mode === 'ai' ? `Robot · ${aiDifficulty}` : 'Hotseat Match'}
+          <span
+            className={`font-medium truncate ${
+              isInCheck && !isGameOver
+                ? 'text-red-300'
+                : isGameOver
+                  ? 'text-emerald-300'
+                  : 'text-slate-200'
+            }`}
+          >
+            {isFullscreen
+              ? statusText
+              : mode === 'ai'
+                ? `Robot · ${aiDifficulty}`
+                : 'Hotseat Match'}
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <span className="font-notation text-slate-200 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800">
@@ -787,7 +806,7 @@ export const GamePage: React.FC<GamePageProps> = ({
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Mode'}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Board'}
               className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <i
@@ -795,13 +814,13 @@ export const GamePage: React.FC<GamePageProps> = ({
                   isFullscreen ? 'fa-compress' : 'fa-expand'
                 } text-emerald-400`}
               />
-              <span>{isFullscreen ? 'Exit Full' : 'Full'}</span>
+              <span>{isFullscreen ? 'Exit' : 'Full'}</span>
             </button>
           </div>
         </div>
 
         {/* Board Surface Card */}
-        <div className="bg-slate-900 border border-slate-800 p-2.5 sm:p-4 rounded-2xl shadow-2xl space-y-2.5">
+        <div className="bg-slate-900 border border-slate-800 p-2 sm:p-3.5 rounded-2xl shadow-2xl space-y-2">
           {renderPlayerBar(topColor)}
 
           {/* 8x8 Interactive Chessboard */}
@@ -912,9 +931,13 @@ export const GamePage: React.FC<GamePageProps> = ({
           {renderPlayerBar(bottomColor)}
         </div>
 
-        {/* Mobile Quick Action Toolbar (1 Row, 44px targets) */}
-        {!isGameOver && (
-          <div className="grid grid-cols-4 gap-2 lg:hidden">
+        {/* Compact Board Quick Action Toolbar (Mobile always, Desktop when Fullscreen) */}
+        {!isGameOver ? (
+          <div
+            className={`grid grid-cols-4 gap-2 ${
+              isFullscreen ? '' : 'lg:hidden'
+            }`}
+          >
             <button
               type="button"
               onClick={() => {
@@ -957,292 +980,294 @@ export const GamePage: React.FC<GamePageProps> = ({
               <span>{confirmResign ? 'Confirm?' : 'Resign'}</span>
             </button>
           </div>
-        )}
-      </div>
-
-      {/* Match Control & Notation Sidebar */}
-      <div className="w-full max-w-[500px] lg:w-88 bg-slate-900 border border-slate-800 p-4 sm:p-6 rounded-2xl space-y-4">
-        <div className="hidden lg:flex items-center justify-between border-b border-slate-800 pb-3">
-          <div>
-            <h2 className="text-xl font-bold text-white">Match Control</h2>
-            <p className="text-xs text-slate-400 capitalize">
-              {mode === 'ai'
-                ? `Robot Match · ${aiDifficulty}`
-                : 'Hotseat Match'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-notation text-slate-300 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg">
-              {formatDuration(elapsedSeconds)}
-            </span>
-            <button
-              type="button"
-              onClick={onToggleSound}
-              title={soundMuted ? 'Unmute Sound' : 'Mute Sound'}
-              className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <i
-                className={`fa-solid ${
-                  soundMuted
-                    ? 'fa-volume-xmark text-red-400'
-                    : 'fa-volume-high text-emerald-400'
-                }`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-              className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <i
-                className={`fa-solid ${
-                  isFullscreen
-                    ? 'fa-compress text-emerald-400'
-                    : 'fa-expand text-emerald-400'
-                }`}
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Status Banner */}
-        <div
-          id="status-area"
-          className={`text-sm sm:text-base font-semibold px-4 py-3 rounded-xl text-center border flex items-center justify-center gap-2 ${
-            isGameOver
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-              : isInCheck
-                ? 'bg-red-500/15 border-red-500/40 text-red-200'
-                : 'bg-slate-950 border-slate-800 text-slate-100'
-          }`}
-        >
-          {isInCheck && !isGameOver && (
-            <i className="fa-solid fa-triangle-exclamation text-red-400" />
-          )}
-          {isGameOver && (
-            <i className="fa-solid fa-trophy text-amber-400" />
-          )}
-          <span>{statusText}</span>
-        </div>
-
-        {/* Desktop Quick Utility Row */}
-        {!isGameOver && (
-          <div className="hidden lg:grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                playSound('ui-click', soundMuted);
-                setIsFlipped((prev) => !prev);
-              }}
-              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <i className="fa-solid fa-retweet" />
-              <span>Flip</span>
-            </button>
-            <button
-              type="button"
-              disabled={!canUndo}
-              onClick={handleUndoMove}
-              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
-            >
-              <i className="fa-solid fa-rotate-left" />
-              <span>Undo</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <i
-                className={`fa-solid ${
-                  isFullscreen ? 'fa-compress' : 'fa-expand'
-                } text-emerald-400`}
-              />
-              <span>{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
-            </button>
-          </div>
-        )}
-
-        {/* Move History Log */}
-        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-            <span>Move Log</span>
-            <span className="font-notation">{moveTokens.length} ply</span>
-          </div>
-          <div className="h-36 lg:h-44 overflow-y-auto pr-1 space-y-1 text-xs font-notation">
-            {movePairs.length === 0 ? (
-              <p className="text-slate-500 text-center py-10 font-sans">
-                Tap or drag any White piece to start playing.
-              </p>
-            ) : (
-              movePairs.map((pair) => (
-                <div
-                  key={pair.turn}
-                  className="grid grid-cols-12 items-center px-2 py-1 rounded hover:bg-slate-900"
-                >
-                  <span className="col-span-2 text-slate-500">
-                    {pair.turn}.
-                  </span>
-                  <span className="col-span-5 text-slate-100">
-                    {pair.white}
-                  </span>
-                  <span className="col-span-5 text-slate-300">
-                    {pair.black || ''}
-                  </span>
-                </div>
-              ))
-            )}
-            <div ref={moveListEndRef} />
-          </div>
-        </div>
-
-        {!isGameOver ? (
-          <div id="game-controls" className="hidden lg:grid grid-cols-1 gap-2.5">
-            <button
-              id="new-game-btn"
-              type="button"
-              onClick={handleNewGame}
-              className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
-            >
-              <i className="fa-solid fa-rotate-right mr-2" />
-              New Game
-            </button>
-            <button
-              id="resign-btn"
-              type="button"
-              onClick={handleResign}
-              disabled={isAiThinking}
-              className={`w-full min-h-[44px] font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-50 border ${
-                confirmResign
-                  ? 'bg-red-500/20 hover:bg-red-500/30 border-red-500/50 text-red-200'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-              }`}
-            >
-              <i className="fa-solid fa-flag mr-2" />
-              {confirmResign ? 'Tap Again to Confirm Resign' : 'Resign Match'}
-            </button>
-          </div>
         ) : (
-          <div
-            id="save-game-section"
-            className="space-y-3 pt-1 animate-modal-pop"
-          >
-            <div className="flex items-center justify-between text-xs text-slate-400 font-notation px-1">
-              <span>{moveTokens.length} moves</span>
-              <span>Duration {formatDuration(elapsedSeconds)}</span>
+          isFullscreen && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleNewGame}
+                className="min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <i className="fa-solid fa-rotate-right" />
+                <span>Play Again</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className="min-h-[44px] bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-medium text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <i className="fa-solid fa-compress text-emerald-400" />
+                <span>Exit Fullscreen</span>
+              </button>
             </div>
-            {isLoggedIn ? (
-              <>
-                <form onSubmit={handleSaveGame}>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <i className="fa-solid fa-floppy-disk mr-2" />
-                    {saving ? 'Saving...' : 'Save Match & View Profile'}
-                  </button>
-                </form>
-                <button
-                  type="button"
-                  onClick={handleNewGame}
-                  className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
-                >
-                  Play Again
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={handleNewGame}
-                  className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
-                >
-                  <i className="fa-solid fa-rotate-right mr-2" />
-                  Play Again
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSound('ui-click', soundMuted);
-                    if (isFullscreen) {
-                      setIsFullscreen(false);
-                      if (document.fullscreenElement) {
-                        void document.exitFullscreen().catch(() => {});
-                      }
-                    }
-                    onNavigate('/login');
-                  }}
-                  className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
-                >
-                  Sign In to Save History
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                playSound('ui-click', soundMuted);
-                if (isFullscreen) {
-                  setIsFullscreen(false);
-                  if (document.fullscreenElement) {
-                    void document.exitFullscreen().catch(() => {});
-                  }
-                }
-                onNavigate('/');
-              }}
-              className="w-full min-h-[44px] text-center text-xs text-slate-400 hover:text-white py-1 cursor-pointer"
+          )
+        )}
+        </div>
+
+        {/* Pawn Promotion Modal (inside arenaContainerRef so it renders in native fullscreen) */}
+        {pendingPromotion && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
+            onClick={() => setPendingPromotion(null)}
+          >
+            <div
+              className="bg-slate-900 p-6 rounded-2xl border border-slate-700 shadow-2xl space-y-4 animate-modal-pop"
+              onClick={(e) => e.stopPropagation()}
             >
-              Return to Arena
-            </button>
+              <h3 className="text-center text-base font-semibold text-white">
+                Choose Promotion Piece
+              </h3>
+              <div className="flex gap-3">
+                {PROMOTION_PIECES.map((promo) => {
+                  const code =
+                    `${pendingPromotion.color.charAt(0)}${promo}` as PieceCode;
+                  return (
+                    <button
+                      key={promo}
+                      type="button"
+                      onClick={() => {
+                        playSound('ui-click', soundMuted);
+                        const { fromRow, fromCol, toRow, toCol } =
+                          pendingPromotion;
+                        setPendingPromotion(null);
+                        executeMove(fromRow, fromCol, toRow, toCol, promo);
+                      }}
+                      className="w-16 h-16 rounded-xl bg-slate-700 hover:bg-emerald-500/30 border border-slate-600 hover:border-emerald-400 flex items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+                    >
+                      <ChessPiece piece={code} className="w-12 h-12" />
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingPromotion(null)}
+                className="w-full min-h-[40px] text-xs text-slate-400 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Pawn Promotion Modal */}
-      {pendingPromotion && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
-          onClick={() => setPendingPromotion(null)}
-        >
+      {/* Match Control & Notation Sidebar (Hidden when Board Fullscreen is active) */}
+      {!isFullscreen && (
+        <div className="w-full max-w-[500px] lg:w-88 bg-slate-900 border border-slate-800 p-4 sm:p-6 rounded-2xl space-y-4">
+          <div className="hidden lg:flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h2 className="text-xl font-bold text-white">Match Control</h2>
+              <p className="text-xs text-slate-400 capitalize">
+                {mode === 'ai'
+                  ? `Robot Match · ${aiDifficulty}`
+                  : 'Hotseat Match'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-notation text-slate-300 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg">
+                {formatDuration(elapsedSeconds)}
+              </span>
+              <button
+                type="button"
+                onClick={onToggleSound}
+                title={soundMuted ? 'Unmute Sound' : 'Mute Sound'}
+                className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <i
+                  className={`fa-solid ${
+                    soundMuted
+                      ? 'fa-volume-xmark text-red-400'
+                      : 'fa-volume-high text-emerald-400'
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                title="Fullscreen Board"
+                className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <i className="fa-solid fa-expand text-emerald-400" />
+              </button>
+            </div>
+          </div>
+
+          {/* Status Banner */}
           <div
-            className="bg-slate-900 p-6 rounded-2xl border border-slate-700 shadow-2xl space-y-4 animate-modal-pop"
-            onClick={(e) => e.stopPropagation()}
+            id="status-area"
+            className={`text-sm sm:text-base font-semibold px-4 py-3 rounded-xl text-center border flex items-center justify-center gap-2 ${
+              isGameOver
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                : isInCheck
+                  ? 'bg-red-500/15 border-red-500/40 text-red-200'
+                  : 'bg-slate-950 border-slate-800 text-slate-100'
+            }`}
           >
-            <h3 className="text-center text-base font-semibold text-white">
-              Choose Promotion Piece
-            </h3>
-            <div className="flex gap-3">
-              {PROMOTION_PIECES.map((promo) => {
-                const code =
-                  `${pendingPromotion.color.charAt(0)}${promo}` as PieceCode;
-                return (
+            {isInCheck && !isGameOver && (
+              <i className="fa-solid fa-triangle-exclamation text-red-400" />
+            )}
+            {isGameOver && (
+              <i className="fa-solid fa-trophy text-amber-400" />
+            )}
+            <span>{statusText}</span>
+          </div>
+
+          {/* Desktop Quick Utility Row */}
+          {!isGameOver && (
+            <div className="hidden lg:grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('ui-click', soundMuted);
+                  setIsFlipped((prev) => !prev);
+                }}
+                className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <i className="fa-solid fa-retweet" />
+                <span>Flip</span>
+              </button>
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={handleUndoMove}
+                className="min-h-[42px] bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                <i className="fa-solid fa-rotate-left" />
+                <span>Undo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className="min-h-[42px] bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <i className="fa-solid fa-expand text-emerald-400" />
+                <span>Fullscreen</span>
+              </button>
+            </div>
+          )}
+
+          {/* Move History Log */}
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+              <span>Move Log</span>
+              <span className="font-notation">{moveTokens.length} ply</span>
+            </div>
+            <div className="h-36 lg:h-44 overflow-y-auto pr-1 space-y-1 text-xs font-notation">
+              {movePairs.length === 0 ? (
+                <p className="text-slate-500 text-center py-10 font-sans">
+                  Tap or drag any White piece to start playing.
+                </p>
+              ) : (
+                movePairs.map((pair) => (
+                  <div
+                    key={pair.turn}
+                    className="grid grid-cols-12 items-center px-2 py-1 rounded hover:bg-slate-900"
+                  >
+                    <span className="col-span-2 text-slate-500">
+                      {pair.turn}.
+                    </span>
+                    <span className="col-span-5 text-slate-100">
+                      {pair.white}
+                    </span>
+                    <span className="col-span-5 text-slate-300">
+                      {pair.black || ''}
+                    </span>
+                  </div>
+                ))
+              )}
+              <div ref={moveListEndRef} />
+            </div>
+          </div>
+
+          {!isGameOver ? (
+            <div id="game-controls" className="hidden lg:grid grid-cols-1 gap-2.5">
+              <button
+                id="new-game-btn"
+                type="button"
+                onClick={handleNewGame}
+                className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+              >
+                <i className="fa-solid fa-rotate-right mr-2" />
+                New Game
+              </button>
+              <button
+                id="resign-btn"
+                type="button"
+                onClick={handleResign}
+                disabled={isAiThinking}
+                className={`w-full min-h-[44px] font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-50 border ${
+                  confirmResign
+                    ? 'bg-red-500/20 hover:bg-red-500/30 border-red-500/50 text-red-200'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                }`}
+              >
+                <i className="fa-solid fa-flag mr-2" />
+                {confirmResign ? 'Tap Again to Confirm Resign' : 'Resign Match'}
+              </button>
+            </div>
+          ) : (
+            <div
+              id="save-game-section"
+              className="space-y-3 pt-1 animate-modal-pop"
+            >
+              <div className="flex items-center justify-between text-xs text-slate-400 font-notation px-1">
+                <span>{moveTokens.length} moves</span>
+                <span>Duration {formatDuration(elapsedSeconds)}</span>
+              </div>
+              {isLoggedIn ? (
+                <>
+                  <form onSubmit={handleSaveGame}>
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <i className="fa-solid fa-floppy-disk mr-2" />
+                      {saving ? 'Saving...' : 'Save Match & View Profile'}
+                    </button>
+                  </form>
                   <button
-                    key={promo}
+                    type="button"
+                    onClick={handleNewGame}
+                    className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Play Again
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleNewGame}
+                    className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <i className="fa-solid fa-rotate-right mr-2" />
+                    Play Again
+                  </button>
+                  <button
                     type="button"
                     onClick={() => {
                       playSound('ui-click', soundMuted);
-                      const { fromRow, fromCol, toRow, toCol } =
-                        pendingPromotion;
-                      setPendingPromotion(null);
-                      executeMove(fromRow, fromCol, toRow, toCol, promo);
+                      onNavigate('/login');
                     }}
-                    className="w-16 h-16 rounded-xl bg-slate-700 hover:bg-emerald-500/30 border border-slate-600 hover:border-emerald-400 flex items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+                    className="w-full min-h-[44px] bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
                   >
-                    <ChessPiece piece={code} className="w-12 h-12" />
+                    Sign In to Save History
                   </button>
-                );
-              })}
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('ui-click', soundMuted);
+                  onNavigate('/');
+                }}
+                className="w-full min-h-[44px] text-center text-xs text-slate-400 hover:text-white py-1 cursor-pointer"
+              >
+                Return to Arena
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setPendingPromotion(null)}
-              className="w-full min-h-[40px] text-xs text-slate-400 hover:text-white cursor-pointer"
-            >
-              Cancel
-            </button>
-          </div>
+          )}
         </div>
       )}
     </div>
