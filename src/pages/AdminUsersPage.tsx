@@ -55,31 +55,36 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
       onNavigate={onNavigate}
       onAdminLogout={onAdminLogout}
     >
-      <h1 className="text-3xl font-bold mb-6">Manage Users</h1>
-      <div className="bg-[#2d3748] rounded-lg shadow-md overflow-hidden">
+      <h1 className="text-3xl font-bold text-white mb-6">Manage Players</h1>
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-gray-800">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-950/60 border-b border-slate-800 text-slate-400">
               <tr>
-                <th className="py-3 px-5 font-semibold">Username</th>
-                <th className="py-3 px-5 font-semibold">Email</th>
-                <th className="py-3 px-5 font-semibold">Joined At</th>
-                <th className="py-3 px-5 font-semibold">Actions</th>
+                <th className="py-3 px-5 font-medium">Username</th>
+                <th className="py-3 px-5 font-medium">Email</th>
+                <th className="py-3 px-5 font-medium">Joined</th>
+                <th className="py-3 px-5 font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-700">
+            <tbody className="divide-y divide-slate-800/80">
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="text-center py-6 text-gray-500">
-                    Loading...
+                  <td colSpan={4} className="text-center py-8 text-slate-500">
+                    Loading players...
                   </td>
                 </tr>
               ) : users.length > 0 ? (
                 users.map((user) => (
-                  <tr key={user.id}>
-                    <td className="py-3 px-5">{user.username}</td>
-                    <td className="py-3 px-5">{user.email}</td>
-                    <td className="py-3 px-5 text-gray-400">
+                  <tr
+                    key={user.id}
+                    className="hover:bg-slate-800/40 transition-colors"
+                  >
+                    <td className="py-3 px-5 font-medium text-white">
+                      {user.username}
+                    </td>
+                    <td className="py-3 px-5 text-slate-300">{user.email}</td>
+                    <td className="py-3 px-5 text-slate-400 font-notation">
                       {user.formattedDate}
                     </td>
                     <td className="py-3 px-5">
@@ -88,7 +93,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDelete(user.id)}
-                            className="bg-red-600 hover:bg-red-700 text-white text-sm font-bold py-1 px-3 rounded-md cursor-pointer"
+                            className="bg-red-600 hover:bg-red-500 text-white text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer"
                           >
                             Confirm
                           </button>
@@ -98,7 +103,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
                               playSound('ui-click', soundMuted);
                               setConfirmingId(null);
                             }}
-                            className="bg-gray-600 hover:bg-gray-700 text-white text-sm font-bold py-1 px-3 rounded-md cursor-pointer"
+                            className="bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -110,9 +115,10 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
                             playSound('ui-click', soundMuted);
                             setConfirmingId(user.id);
                           }}
-                          className="bg-red-600 hover:bg-red-700 text-white text-sm font-bold py-1 px-3 rounded-md cursor-pointer"
+                          className="bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30 text-xs font-semibold py-1.5 px-3 rounded-lg transition-colors cursor-pointer"
                         >
-                          <i className="fa-solid fa-trash-alt mr-1" /> Delete
+                          <i className="fa-solid fa-trash-alt mr-1.5" />
+                          Delete
                         </button>
                       )}
                     </td>
@@ -120,8 +126,8 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={4} className="text-center py-6 text-gray-500">
-                    No users found.
+                  <td colSpan={4} className="text-center py-8 text-slate-500">
+                    No players registered yet.
                   </td>
                 </tr>
               )}

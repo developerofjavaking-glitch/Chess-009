@@ -14,6 +14,7 @@ import type { GameMode, GameResult } from '../types.ts';
 interface GamePageProps {
   mode: GameMode;
   soundMuted: boolean;
+  onToggleSound: () => void;
   onNavigate: (path: string, stateMessage?: string) => void;
 }
 
@@ -33,26 +34,35 @@ const PIECE_ICON_MAP: Record<PieceCode, string> = {
 };
 
 const PROMOTION_PIECES: PromotionPiece[] = ['Q', 'R', 'B', 'N'];
+const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 export const GamePage: React.FC<GamePageProps> = ({
   mode,
   soundMuted,
+  onToggleSound,
   onNavigate,
 }) => {
   const logicRef = useRef<GameLogic>(new GameLogic());
   const aiTimerRef = useRef<number | null>(null);
+  const moveListEndRef = useRef<HTMLDivElement | null>(null);
   const soundMutedRef = useRef(soundMuted);
   soundMutedRef.current = soundMuted;
 
-  const [, setBoardVersion] = useState(0);
+  const [moveCount, setMoveCount] = useState(0);
   const [selectedSquare, setSelectedSquare] = useState<SquareCoord | null>(
     null
   );
   const [validMoves, setValidMoves] = useState<SquareCoord[]>([]);
+  const [lastMove, setLastMove] = useState<{
+    from: SquareCoord;
+    to: SquareCoord;
+    captured: boolean;
+  } | null>(null);
   const [statusText, setStatusText] = useState<string>("White's Turn");
+  const [isInCheck, setIsInCheck] = useState(false);
   const [isGameOver, setIsGameOver] = useState(false);
   const [gameResult, setGameResult] = useState<GameResult>('draw');
-  const [moveHistoryString, setMoveHistoryString] = useState('');
+  const [moveTokens, setMoveTokens] = useState<string[]>([]);
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [pendingPromotion, setPendingPromotion] = useState<{
     fromRow: number;
@@ -62,8 +72,6 @@ export const GamePage: React.FC<GamePageProps> = ({
     color: PieceColor;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const forceRender = () => setBoardVersion((v) => v + 1);
 
   const clearAiTimer = () => {
     if (aiTimerRef.current !== null) {
@@ -76,18 +84,24 @@ export const GamePage: React.FC<GamePageProps> = ({
     logicRef.current.resetGame();
     setSelectedSquare(null);
     setValidMoves([]);
+    setLastMove(null);
     setStatusText(logicRef.current.gameStatus);
+    setIsInCheck(false);
     setIsGameOver(false);
-    setMoveHistoryString('');
+    setMoveTokens([]);
+    setMoveCount(0);
     setIsAiThinking(false);
     setPendingPromotion(null);
-    forceRender();
     playSound('game-start', soundMutedRef.current);
 
     return () => {
       clearAiTimer();
     };
   }, [mode]);
+
+  useEffect(() => {
+    moveListEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [moveTokens.length]);
 
   const playOutcomeSound = (outcome: MoveOutcome) => {
     if (outcome.inCheck) {
@@ -111,7 +125,7 @@ export const GamePage: React.FC<GamePageProps> = ({
     if (promotion) {
       move += promotion;
     }
-    return `${move} `;
+    return move;
   };
 
   const resolveGameOverResult = (status: string): GameResult => {
@@ -141,13 +155,20 @@ export const GamePage: React.FC<GamePageProps> = ({
     }
 
     playOutcomeSound(outcome);
-    setMoveHistoryString(
-      (prev) => prev + formatMoveToken(fromRow, fromCol, toRow, toCol, promotionPiece)
-    );
+    setLastMove({
+      from: { row: fromRow, col: fromCol },
+      to: { row: toRow, col: toCol },
+      captured: outcome.captured,
+    });
+    setMoveTokens((prev) => [
+      ...prev,
+      formatMoveToken(fromRow, fromCol, toRow, toCol, promotionPiece),
+    ]);
+    setMoveCount((c) => c + 1);
     setStatusText(logic.gameStatus);
+    setIsInCheck(outcome.inCheck);
     setSelectedSquare(null);
     setValidMoves([]);
-    forceRender();
 
     if (logic.isGameOver) {
       setIsGameOver(true);
@@ -180,19 +201,24 @@ export const GamePage: React.FC<GamePageProps> = ({
           );
           if (aiOutcome.success) {
             playOutcomeSound(aiOutcome);
-            setMoveHistoryString(
-              (prev) =>
-                prev +
-                formatMoveToken(
-                  aiMove.from.row,
-                  aiMove.from.col,
-                  aiMove.to.row,
-                  aiMove.to.col,
-                  aiPromo
-                )
-            );
+            setLastMove({
+              from: { row: aiMove.from.row, col: aiMove.from.col },
+              to: { row: aiMove.to.row, col: aiMove.to.col },
+              captured: aiOutcome.captured,
+            });
+            setMoveTokens((prev) => [
+              ...prev,
+              formatMoveToken(
+                aiMove.from.row,
+                aiMove.from.col,
+                aiMove.to.row,
+                aiMove.to.col,
+                aiPromo
+              ),
+            ]);
+            setMoveCount((c) => c + 1);
             setStatusText(logic.gameStatus);
-            forceRender();
+            setIsInCheck(aiOutcome.inCheck);
             if (logic.isGameOver) {
               setIsGameOver(true);
               setGameResult(resolveGameOverResult(logic.gameStatus));
@@ -310,12 +336,14 @@ export const GamePage: React.FC<GamePageProps> = ({
     logicRef.current.resetGame();
     setSelectedSquare(null);
     setValidMoves([]);
+    setLastMove(null);
     setStatusText(logicRef.current.gameStatus);
+    setIsInCheck(false);
     setIsGameOver(false);
-    setMoveHistoryString('');
+    setMoveTokens([]);
+    setMoveCount(0);
     setIsAiThinking(false);
     setPendingPromotion(null);
-    forceRender();
     playSound('game-start', soundMuted);
   };
 
@@ -347,7 +375,7 @@ export const GamePage: React.FC<GamePageProps> = ({
         body: JSON.stringify({
           result: gameResult,
           opponent: mode,
-          moves: moveHistoryString,
+          moves: moveTokens.join(' '),
         }),
       });
       const data = await res.json();
@@ -364,123 +392,300 @@ export const GamePage: React.FC<GamePageProps> = ({
   };
 
   const board = logicRef.current.boardState;
+  const checkedKingPos = isInCheck
+    ? logicRef.current.findKing(logicRef.current.currentPlayer)
+    : null;
+  const capturedByWhite = logicRef.current.capturedPieces.white;
+  const capturedByBlack = logicRef.current.capturedPieces.black;
+
+  const movePairs: { turn: number; white: string; black?: string }[] = [];
+  for (let i = 0; i < moveTokens.length; i += 2) {
+    movePairs.push({
+      turn: i / 2 + 1,
+      white: moveTokens[i],
+      black: moveTokens[i + 1],
+    });
+  }
 
   return (
-    <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8">
-      {/* Chessboard */}
-      <div
-        id="chessboard"
-        className={`grid grid-cols-8 grid-rows-8 w-full max-w-[400px] md:max-w-[600px] aspect-square shadow-2xl ${
-          isAiThinking ? 'pointer-events-none' : ''
-        }`}
-      >
-        {board.map((rowArr, row) =>
-          rowArr.map((piece, col) => {
-            const isLight = (row + col) % 2 === 0;
-            const isSelected =
-              selectedSquare?.row === row && selectedSquare?.col === col;
-            const isValidMove = validMoves.some(
-              (m) => m.row === row && m.col === col
-            );
-            const isCaptureTarget = isValidMove && Boolean(piece);
-            const isFriendly =
-              Boolean(piece) &&
-              logicRef.current.getPieceColor(piece) ===
-                logicRef.current.currentPlayer;
+    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8 animate-page-enter">
+      {/* Tournament Chessboard */}
+      <div className="w-full max-w-[440px] md:max-w-[580px] bg-slate-900 border border-slate-800 p-3 sm:p-4 rounded-2xl shadow-2xl">
+        {/* Opponent bar */}
+        <div className="flex items-center justify-between px-1 pb-3 text-xs text-slate-300">
+          <div className="flex items-center gap-2 font-medium">
+            <i
+              className={`fa-solid ${
+                mode === 'ai' ? 'fa-robot text-emerald-400' : 'fa-user text-sky-400'
+              }`}
+            />
+            <span>{mode === 'ai' ? 'ChessKid Bot (Black)' : 'Player 2 (Black)'}</span>
+            {isAiThinking && (
+              <span className="text-amber-300 font-notation">Thinking...</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1 min-h-5">
+            {capturedByBlack.map((p, idx) => (
+              <i
+                key={`${p}-${idx}`}
+                className={`fa-solid ${PIECE_ICON_MAP[p]} text-xs text-slate-200`}
+              />
+            ))}
+          </div>
+        </div>
 
-            const squareBg = isSelected
-              ? 'bg-[#b7791f]'
-              : isLight
-                ? 'bg-gray-400'
-                : 'bg-gray-700';
+        {/* 8x8 Grid */}
+        <div
+          id="chessboard"
+          className={`grid grid-cols-8 grid-rows-8 w-full aspect-square rounded-lg overflow-hidden border border-slate-700 ${
+            isAiThinking ? 'pointer-events-none' : ''
+          }`}
+        >
+          {board.map((rowArr, row) =>
+            rowArr.map((piece, col) => {
+              const isLight = (row + col) % 2 === 0;
+              const isSelected =
+                selectedSquare?.row === row && selectedSquare?.col === col;
+              const isValidMove = validMoves.some(
+                (m) => m.row === row && m.col === col
+              );
+              const isCaptureTarget = isValidMove && Boolean(piece);
+              const isLastFrom =
+                lastMove?.from.row === row && lastMove?.from.col === col;
+              const isLastTo =
+                lastMove?.to.row === row && lastMove?.to.col === col;
+              const isCheckedKing =
+                checkedKingPos?.row === row && checkedKingPos?.col === col;
+              const isFriendly =
+                Boolean(piece) &&
+                logicRef.current.getPieceColor(piece) ===
+                  logicRef.current.currentPlayer;
 
-            return (
-              <div
-                key={`${row}-${col}`}
-                onClick={() => handleSquareClick(row, col)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => handleDrop(e, row, col)}
-                className={`relative flex items-center justify-center w-full h-full aspect-square ${squareBg} ${
-                  isCaptureTarget ? 'ring-4 ring-inset ring-red-500/70' : ''
-                }`}
-              >
-                {piece && (
-                  <div
-                    draggable={isFriendly && !isGameOver && !isAiThinking}
-                    onDragStart={(e) => handleDragStart(e, row, col)}
-                    className="flex items-center justify-center w-full h-full"
-                  >
-                    <i
-                      className={`fa-solid ${PIECE_ICON_MAP[piece]} text-4xl md:text-5xl cursor-pointer drop-shadow-[2px_2px_4px_rgba(0,0,0,0.4)] ${
-                        piece.startsWith('w') ? 'text-white' : 'text-gray-900'
-                      }`}
+              let squareBg = isLight ? 'bg-[#e2e8f0]' : 'bg-[#2f6b55]';
+              if (isLastFrom || isLastTo) {
+                squareBg = isLight ? 'bg-[#fde68a]' : 'bg-[#b4832c]';
+              }
+              if (isSelected) {
+                squareBg = 'bg-[#d97706]';
+              }
+
+              return (
+                <div
+                  key={`${row}-${col}`}
+                  onClick={() => handleSquareClick(row, col)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => handleDrop(e, row, col)}
+                  className={`relative flex items-center justify-center w-full h-full aspect-square transition-colors duration-150 ${squareBg} ${
+                    isCaptureTarget ? 'ring-4 ring-inset ring-red-500/80' : ''
+                  }`}
+                >
+                  {isCheckedKing && (
+                    <span className="absolute inset-1 rounded-full bg-red-500/45 ring-2 ring-red-400 animate-check-glow pointer-events-none" />
+                  )}
+
+                  {isLastTo && lastMove?.captured && (
+                    <span
+                      key={`cap-${moveCount}`}
+                      className="absolute inset-2 rounded-full border-2 border-amber-300 animate-capture-ripple pointer-events-none"
                     />
-                  </div>
-                )}
-                {isValidMove && !piece && (
-                  <div className="w-1/3 h-1/3 rounded-full bg-black/30 opacity-50 pointer-events-none" />
-                )}
-              </div>
-            );
-          })
-        )}
+                  )}
+
+                  {/* Coordinate labels on edge squares */}
+                  {col === 0 && (
+                    <span
+                      className={`absolute top-0.5 left-1 text-[10px] font-notation leading-none pointer-events-none ${
+                        isLight ? 'text-slate-700' : 'text-emerald-100/80'
+                      }`}
+                    >
+                      {8 - row}
+                    </span>
+                  )}
+                  {row === 7 && (
+                    <span
+                      className={`absolute bottom-0.5 right-1 text-[10px] font-notation leading-none pointer-events-none ${
+                        isLight ? 'text-slate-700' : 'text-emerald-100/80'
+                      }`}
+                    >
+                      {FILES[col]}
+                    </span>
+                  )}
+
+                  {piece && (
+                    <div
+                      key={isLastTo ? `arrived-${moveCount}` : `${row}-${col}`}
+                      draggable={isFriendly && !isGameOver && !isAiThinking}
+                      onDragStart={(e) => handleDragStart(e, row, col)}
+                      className={`relative z-10 flex items-center justify-center w-full h-full ${
+                        isLastTo ? 'animate-piece-arrive' : ''
+                      }`}
+                    >
+                      <i
+                        className={`fa-solid ${PIECE_ICON_MAP[piece]} text-3xl sm:text-4xl md:text-5xl cursor-pointer transition-transform duration-150 hover:scale-105 ${
+                          piece.startsWith('w')
+                            ? 'text-white drop-shadow-[0_2px_3px_rgba(15,23,42,0.85)]'
+                            : 'text-slate-900 drop-shadow-[0_1px_2px_rgba(255,255,255,0.35)]'
+                        }`}
+                      />
+                    </div>
+                  )}
+
+                  {isValidMove && !piece && (
+                    <div className="relative z-10 w-1/3 h-1/3 rounded-full bg-slate-950/35 pointer-events-none" />
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Player bar */}
+        <div className="flex items-center justify-between px-1 pt-3 text-xs text-slate-300">
+          <div className="flex items-center gap-2 font-medium">
+            <i className="fa-solid fa-chess-king text-white" />
+            <span>{mode === 'ai' ? 'You (White)' : 'Player 1 (White)'}</span>
+          </div>
+          <div className="flex items-center gap-1 min-h-5">
+            {capturedByWhite.map((p, idx) => (
+              <i
+                key={`${p}-${idx}`}
+                className={`fa-solid ${PIECE_ICON_MAP[p]} text-xs text-slate-400`}
+              />
+            ))}
+          </div>
+        </div>
       </div>
 
-      {/* Game Info & Controls */}
-      <div className="w-full lg:w-1/3 bg-[#2d3748] border border-[#4a5568] p-6 rounded-lg">
-        <h2 className="text-2xl font-bold mb-4 border-b border-gray-600 pb-2">
-          Game Info
-        </h2>
+      {/* Match Sidebar */}
+      <div className="w-full lg:w-88 bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-5">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h2 className="text-xl font-bold text-white">Match Control</h2>
+            <p className="text-xs text-slate-400">
+              {mode === 'ai' ? 'Robot Match' : 'Hotseat Match'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleSound}
+            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <i
+              className={`fa-solid ${
+                soundMuted
+                  ? 'fa-volume-xmark text-red-400'
+                  : 'fa-volume-high text-emerald-400'
+              }`}
+            />
+            <span>{soundMuted ? 'Muted' : 'Sound On'}</span>
+          </button>
+        </div>
+
+        {/* Status Banner */}
         <div
           id="status-area"
-          className="text-xl font-semibold mb-4 p-3 bg-gray-900 rounded-md text-center"
+          className={`text-base font-semibold px-4 py-3 rounded-xl text-center border flex items-center justify-center gap-2 ${
+            isGameOver
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+              : isInCheck
+                ? 'bg-red-500/15 border-red-500/40 text-red-200'
+                : 'bg-slate-950 border-slate-800 text-slate-100'
+          }`}
         >
-          {statusText}
+          {isInCheck && !isGameOver && (
+            <i className="fa-solid fa-triangle-exclamation text-red-400" />
+          )}
+          {isGameOver && (
+            <i className="fa-solid fa-trophy text-amber-400" />
+          )}
+          <span>{statusText}</span>
+        </div>
+
+        {/* Move History Log */}
+        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+            <span>Move Log</span>
+            <span className="font-notation">{moveTokens.length} ply</span>
+          </div>
+          <div className="h-44 overflow-y-auto pr-1 space-y-1 text-xs font-notation">
+            {movePairs.length === 0 ? (
+              <p className="text-slate-500 text-center py-12 font-sans">
+                Select any White piece to begin.
+              </p>
+            ) : (
+              movePairs.map((pair) => (
+                <div
+                  key={pair.turn}
+                  className="grid grid-cols-12 items-center px-2 py-1 rounded hover:bg-slate-900"
+                >
+                  <span className="col-span-2 text-slate-500">
+                    {pair.turn}.
+                  </span>
+                  <span className="col-span-5 text-slate-100">
+                    {pair.white}
+                  </span>
+                  <span className="col-span-5 text-slate-300">
+                    {pair.black || ''}
+                  </span>
+                </div>
+              ))
+            )}
+            <div ref={moveListEndRef} />
+          </div>
         </div>
 
         {!isGameOver ? (
-          <div id="game-controls">
+          <div id="game-controls" className="space-y-3">
             <button
               id="new-game-btn"
               type="button"
               onClick={handleNewGame}
-              className="w-full bg-[#48bb78] hover:bg-[#38a169] text-[#1a202c] font-bold py-2 px-4 rounded-md mb-3 transition-colors cursor-pointer"
+              className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
             >
-              <i className="fa-solid fa-plus mr-2" />
+              <i className="fa-solid fa-rotate-right mr-2" />
               New Game
             </button>
             <button
               id="resign-btn"
               type="button"
               onClick={handleResign}
-              className="w-full bg-[#4a5568] hover:bg-[#2d3748] text-[#e2e8f0] font-bold py-2 px-4 rounded-md transition-colors cursor-pointer"
+              disabled={isAiThinking}
+              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
             >
               <i className="fa-solid fa-flag mr-2" />
-              Resign
+              Resign Match
             </button>
           </div>
         ) : (
-          <div id="save-game-section" className="mt-6 text-center">
-            <h3 className="text-lg font-bold mb-3">Game Over!</h3>
+          <div
+            id="save-game-section"
+            className="space-y-3 pt-2 animate-modal-pop"
+          >
             <form onSubmit={handleSaveGame}>
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-md cursor-pointer disabled:opacity-60"
+                className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 px-4 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
               >
-                <i className="fa-solid fa-save mr-2" />
-                Save Game &amp; Exit
+                <i className="fa-solid fa-floppy-disk mr-2" />
+                {saving ? 'Saving...' : 'Save Match & View Profile'}
               </button>
             </form>
+            <button
+              type="button"
+              onClick={handleNewGame}
+              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
+            >
+              Play Again
+            </button>
             <button
               type="button"
               onClick={() => {
                 playSound('ui-click', soundMuted);
                 onNavigate('/');
               }}
-              className="inline-block mt-3 text-sm text-gray-400 hover:text-white cursor-pointer"
+              className="w-full text-center text-xs text-slate-400 hover:text-white py-1 cursor-pointer"
             >
-              Don&apos;t Save &amp; Exit
+              Return to Arena without Saving
             </button>
           </div>
         )}
@@ -488,33 +693,39 @@ export const GamePage: React.FC<GamePageProps> = ({
 
       {/* Pawn Promotion Modal */}
       {pendingPromotion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-[#2d3748] p-8 rounded-lg border-2 border-[#4a5568] flex gap-4 shadow-2xl">
-            {PROMOTION_PIECES.map((promo) => {
-              const code =
-                `${pendingPromotion.color.charAt(0)}${promo}` as PieceCode;
-              return (
-                <button
-                  key={promo}
-                  type="button"
-                  onClick={() => {
-                    playSound('ui-click', soundMuted);
-                    const { fromRow, fromCol, toRow, toCol } = pendingPromotion;
-                    setPendingPromotion(null);
-                    executeMove(fromRow, fromCol, toRow, toCol, promo);
-                  }}
-                  className="p-3 rounded bg-gray-400 hover:bg-gray-300 transition-colors cursor-pointer"
-                >
-                  <i
-                    className={`fa-solid ${PIECE_ICON_MAP[code]} text-5xl drop-shadow-[2px_2px_4px_rgba(0,0,0,0.4)] ${
-                      pendingPromotion.color === 'white'
-                        ? 'text-white'
-                        : 'text-gray-900'
-                    }`}
-                  />
-                </button>
-              );
-            })}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-700 shadow-2xl space-y-4 animate-modal-pop">
+            <h3 className="text-center text-base font-semibold text-white">
+              Choose Promotion Piece
+            </h3>
+            <div className="flex gap-3">
+              {PROMOTION_PIECES.map((promo) => {
+                const code =
+                  `${pendingPromotion.color.charAt(0)}${promo}` as PieceCode;
+                return (
+                  <button
+                    key={promo}
+                    type="button"
+                    onClick={() => {
+                      playSound('ui-click', soundMuted);
+                      const { fromRow, fromCol, toRow, toCol } =
+                        pendingPromotion;
+                      setPendingPromotion(null);
+                      executeMove(fromRow, fromCol, toRow, toCol, promo);
+                    }}
+                    className="w-16 h-16 rounded-xl bg-slate-400 hover:bg-slate-300 flex items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+                  >
+                    <i
+                      className={`fa-solid ${PIECE_ICON_MAP[code]} text-4xl ${
+                        pendingPromotion.color === 'white'
+                          ? 'text-white drop-shadow-[0_2px_3px_rgba(15,23,42,0.85)]'
+                          : 'text-slate-900'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

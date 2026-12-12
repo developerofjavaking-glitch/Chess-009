@@ -2,6 +2,7 @@ import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import session from 'express-session';
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -40,7 +41,7 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use(
   session({
-    secret: process.env.SESSION_SECRET || 'checkmate-web-dev-session-secret',
+    secret: process.env.SESSION_SECRET || 'chesskid-dev-session-secret',
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -59,8 +60,8 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
   next();
 });
 
-// Serve sound effects from public/sounds
-app.use('/sounds', express.static(path.join(__dirname, 'public', 'sounds')));
+// Serve public static assets (audio files, favicon, logo, og-image)
+app.use(express.static(path.join(__dirname, 'public')));
 
 function requireUser(req: Request, res: Response, next: NextFunction) {
   if (!req.session.userId || !findUserById(req.session.userId)) {
@@ -93,6 +94,30 @@ function formatShortDate(date: Date): string {
     day: 'numeric',
     year: 'numeric',
   });
+}
+
+function resolveRequestOrigin(req: Request): string {
+  if (process.env.APP_URL) {
+    return process.env.APP_URL.replace(/\/$/, '');
+  }
+  const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+  const host = req.get('host');
+  if (!host) return '';
+  return `${proto}://${host}`;
+}
+
+function injectAbsoluteSocialMeta(html: string, req: Request): string {
+  const origin = resolveRequestOrigin(req);
+  if (!origin) return html;
+  const pageUrl = `${origin}${req.path === '/' ? '/' : req.path}`;
+  return html
+    .replace(/content="\/chesskid-og\.jpg"/g, `content="${origin}/chesskid-og.jpg"`)
+    .replace(/content="\/chesskid-logo\.jpg"/g, `content="${origin}/chesskid-logo.jpg"`)
+    .replace(/"image": "\/chesskid-og\.jpg"/g, `"image": "${origin}/chesskid-og.jpg"`)
+    .replace(
+      '</head>',
+      `  <meta property="og:url" content="${pageUrl}" />\n    <link rel="canonical" href="${pageUrl}" />\n  </head>`
+    );
 }
 
 // --- API ROUTES ---
@@ -267,19 +292,37 @@ async function startServer() {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+
+    app.get('*', async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const indexPath = path.join(__dirname, 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(
+          req.originalUrl,
+          rawHtml
+        );
+        const withSocial = injectAbsoluteSocialMeta(transformed, req);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(withSocial);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req: Request, res: Response) => {
+      const distIndex = path.join(distDir, 'index.html');
+      const rawHtml = fs.readFileSync(distIndex, 'utf-8');
+      const withSocial = injectAbsoluteSocialMeta(rawHtml, req);
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(withSocial);
     });
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`CheckMate Web server running at http://${HOST}:${PORT}`);
+    console.log(`ChessKid server running at http://${HOST}:${PORT}`);
   });
 }
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ChessKidLogo } from './ChessKidLogo.tsx';
 import { playSound } from '../chess/sounds.ts';
 
 interface AdminLayoutProps {
@@ -17,44 +18,58 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   children,
 }) => {
   return (
-    <div className="flex h-screen bg-[#1a202c] text-[#e2e8f0]">
-      <aside className="w-64 bg-[#2d3748] shadow-lg flex-shrink-0">
-        <div className="p-6">
-          <h1 className="text-2xl font-bold text-white">
-            <i className="fa-solid fa-shield-halved mr-2" />
-            Admin
-          </h1>
+    <div className="flex min-h-screen bg-[#0f172a] text-slate-100">
+      <aside className="w-64 bg-slate-900 border-r border-slate-800 flex-shrink-0 flex flex-col justify-between p-5">
+        <div>
+          <div className="px-2 pb-6 border-b border-slate-800">
+            <ChessKidLogo size="sm" />
+            <p className="mt-2 text-xs text-slate-400">Admin Console</p>
+          </div>
+          <nav className="mt-6 space-y-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/admin');
+              }}
+              className={`w-full text-left flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                currentPage === 'dashboard'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-white border border-transparent'
+              }`}
+            >
+              <i className="fa-solid fa-chart-line w-4 text-center" />
+              <span>Dashboard</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/admin/users');
+              }}
+              className={`w-full text-left flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                currentPage === 'users'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-white border border-transparent'
+              }`}
+            >
+              <i className="fa-solid fa-users w-4 text-center" />
+              <span>Players</span>
+            </button>
+          </nav>
         </div>
-        <nav className="mt-6">
+
+        <div className="pt-4 border-t border-slate-800 space-y-1.5">
           <button
             type="button"
             onClick={() => {
               playSound('ui-click', soundMuted);
-              onNavigate('/admin');
+              onNavigate('/');
             }}
-            className={`w-full text-left block py-3 px-6 transition duration-200 border-l-[3px] cursor-pointer ${
-              currentPage === 'dashboard'
-                ? 'border-[#63b3ed] text-white bg-[#4a5568]'
-                : 'border-transparent text-[#a0aec0] hover:bg-[#4a5568] hover:text-white'
-            }`}
+            className="w-full text-left flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
           >
-            <i className="fa-solid fa-tachometer-alt w-6 mr-2" />
-            Dashboard
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playSound('ui-click', soundMuted);
-              onNavigate('/admin/users');
-            }}
-            className={`w-full text-left block py-3 px-6 transition duration-200 border-l-[3px] cursor-pointer ${
-              currentPage === 'users'
-                ? 'border-[#63b3ed] text-white bg-[#4a5568]'
-                : 'border-transparent text-[#a0aec0] hover:bg-[#4a5568] hover:text-white'
-            }`}
-          >
-            <i className="fa-solid fa-users w-6 mr-2" />
-            Users
+            <i className="fa-solid fa-chess-board w-4 text-center" />
+            <span>Player Arena</span>
           </button>
           <button
             type="button"
@@ -62,14 +77,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               playSound('ui-click', soundMuted);
               onAdminLogout();
             }}
-            className="w-full text-left block py-3 px-6 transition duration-200 border-l-[3px] border-transparent text-[#a0aec0] hover:bg-[#4a5568] hover:text-white cursor-pointer"
+            className="w-full text-left flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-red-300 transition-colors cursor-pointer"
           >
-            <i className="fa-solid fa-sign-out-alt w-6 mr-2" />
-            Logout
+            <i className="fa-solid fa-sign-out-alt w-4 text-center" />
+            <span>Sign Out</span>
           </button>
-        </nav>
+        </div>
       </aside>
-      <main className="flex-1 p-8 overflow-y-auto">{children}</main>
+      <main className="flex-1 p-8 overflow-y-auto animate-page-enter">
+        {children}
+      </main>
     </div>
   );
 };

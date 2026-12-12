@@ -2,7 +2,7 @@
 
 ![CheckMate Web Animated Banner](./docs/banner.svg)
 
-# ♟️ CheckMate Web
+# ♟️ ChessKid
 
 **A full-stack TypeScript chess application built with React TSX, Vite, Tailwind CSS, and an Express (`tsx`) backend — featuring an AI opponent, hotseat mode, preloaded sound effects, player accounts, and an admin panel.**
 

@@ -123,19 +123,15 @@ export const App: React.FC = () => {
 
   if (!authLoaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#1a202c] text-gray-400">
-        Loading CheckMate Web...
+      <div className="min-h-screen flex items-center justify-center bg-[#0f172a] text-slate-400">
+        Loading ChessKid...
       </div>
     );
   }
 
   const { pathname, mode } = normalizePathname(locationPath);
 
-  // Admin routes
-  if (
-    pathname === '/admin/login' ||
-    pathname === '/admin/login.php'
-  ) {
+  if (pathname === '/admin/login' || pathname === '/admin/login.php') {
     return (
       <AdminLoginPage
         soundMuted={soundMuted}
@@ -145,10 +141,7 @@ export const App: React.FC = () => {
     );
   }
 
-  if (
-    pathname === '/admin/users' ||
-    pathname === '/admin/users.php'
-  ) {
+  if (pathname === '/admin/users' || pathname === '/admin/users.php') {
     if (!isAdmin) {
       return (
         <AdminLoginPage
@@ -190,12 +183,7 @@ export const App: React.FC = () => {
     );
   }
 
-  // User login route
-  if (
-    pathname === '/login' ||
-    pathname === '/login.php' ||
-    !user
-  ) {
+  if (pathname === '/login' || pathname === '/login.php' || !user) {
     return (
       <LoginPage
         soundMuted={soundMuted}
@@ -205,13 +193,13 @@ export const App: React.FC = () => {
     );
   }
 
-  // Authenticated user routes
   let content: React.ReactNode;
   if (pathname === '/game' || pathname === '/game.php') {
     content = (
       <GamePage
         mode={mode}
         soundMuted={soundMuted}
+        onToggleSound={handleToggleSound}
         onNavigate={navigate}
       />
     );
@@ -221,7 +209,7 @@ export const App: React.FC = () => {
         username={user.username}
         initialMessage={profileMessage}
         soundMuted={soundMuted}
-        onLogout={handleUserLogout}
+        onNavigate={navigate}
       />
     );
   } else {
@@ -235,15 +223,15 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#1a202c] text-[#e2e8f0]">
+    <div className="min-h-screen bg-[#0f172a] text-slate-100">
       <Navbar
         isLoggedIn={Boolean(user)}
+        currentPath={pathname}
         soundMuted={soundMuted}
-        onToggleSound={handleToggleSound}
         onNavigate={navigate}
         onLogout={handleUserLogout}
       />
-      <main className="container mx-auto p-4 mt-6">{content}</main>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">{content}</main>
     </div>
   );
 };

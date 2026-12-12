@@ -6,14 +6,14 @@ interface ProfilePageProps {
   username: string;
   initialMessage?: string;
   soundMuted: boolean;
-  onLogout: () => void;
+  onNavigate: (path: string) => void;
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   username,
   initialMessage = '',
   soundMuted,
-  onLogout,
+  onNavigate,
 }) => {
   const [stats, setStats] = useState<UserStats>({ win: 0, loss: 0, draw: 0 });
   const [history, setHistory] = useState<GameHistoryItem[]>([]);
@@ -37,93 +37,109 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     };
   }, []);
 
+  const totalMatches = stats.win + stats.loss + stats.draw;
+
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-3xl font-bold">Profile: {username}</h1>
+    <div className="max-w-4xl mx-auto space-y-6 animate-page-enter">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-white">{username}</h1>
+          <p className="text-sm text-slate-400 font-notation">
+            {totalMatches} {totalMatches === 1 ? 'match' : 'matches'} recorded
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => {
             playSound('ui-click', soundMuted);
-            onLogout();
+            onNavigate('/game?mode=ai');
           }}
-          className="bg-[#4a5568] hover:bg-[#2d3748] text-[#e2e8f0] font-bold py-2 px-4 rounded-md transition-colors cursor-pointer"
+          className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
         >
-          <i className="fa-solid fa-sign-out-alt mr-2" />
-          Logout
+          <i className="fa-solid fa-chess mr-2" />
+          Start New Match
         </button>
       </div>
 
       {initialMessage && (
-        <div className="bg-green-500/20 text-green-300 p-3 rounded-md mb-6 border border-green-500/50">
-          {initialMessage}
+        <div className="bg-emerald-500/15 text-emerald-200 px-4 py-3 rounded-xl border border-emerald-500/40 text-sm flex items-center gap-2">
+          <i className="fa-solid fa-circle-check text-emerald-400" />
+          <span>{initialMessage}</span>
         </div>
       )}
 
-      {/* Stats Section */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <div className="bg-[#2d3748] border border-[#4a5568] p-6 rounded-lg text-center">
-          <h2 className="text-4xl font-bold text-green-400">{stats.win}</h2>
-          <p className="text-gray-400">Wins</p>
+      {/* Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl text-center">
+          <p className="text-4xl font-bold text-emerald-400 font-notation">
+            {stats.win}
+          </p>
+          <p className="mt-1 text-sm text-slate-400">Wins</p>
         </div>
-        <div className="bg-[#2d3748] border border-[#4a5568] p-6 rounded-lg text-center">
-          <h2 className="text-4xl font-bold text-red-400">{stats.loss}</h2>
-          <p className="text-gray-400">Losses</p>
+        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl text-center">
+          <p className="text-4xl font-bold text-red-400 font-notation">
+            {stats.loss}
+          </p>
+          <p className="mt-1 text-sm text-slate-400">Losses</p>
         </div>
-        <div className="bg-[#2d3748] border border-[#4a5568] p-6 rounded-lg text-center">
-          <h2 className="text-4xl font-bold text-yellow-400">{stats.draw}</h2>
-          <p className="text-gray-400">Draws</p>
+        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl text-center">
+          <p className="text-4xl font-bold text-amber-400 font-notation">
+            {stats.draw}
+          </p>
+          <p className="mt-1 text-sm text-slate-400">Draws</p>
         </div>
       </div>
 
-      {/* Game History */}
-      <div className="bg-[#2d3748] border border-[#4a5568] p-6 rounded-lg">
-        <h2 className="text-2xl font-bold mb-4">Recent Game History</h2>
+      {/* Recent Game History */}
+      <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
+        <h2 className="text-xl font-bold text-white mb-4">
+          Recent Match History
+        </h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="border-b border-gray-600">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-800 text-slate-400">
               <tr>
-                <th className="py-2 px-4">Opponent</th>
-                <th className="py-2 px-4">Result</th>
-                <th className="py-2 px-4">Date</th>
+                <th className="py-2.5 px-4 font-medium">Opponent</th>
+                <th className="py-2.5 px-4 font-medium">Result</th>
+                <th className="py-2.5 px-4 font-medium">Played On</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-800/80">
               {loading ? (
                 <tr>
-                  <td colSpan={3} className="text-center py-6 text-gray-500">
-                    Loading...
+                  <td colSpan={3} className="text-center py-8 text-slate-500">
+                    Loading match history...
                   </td>
                 </tr>
               ) : history.length > 0 ? (
                 history.map((game) => (
                   <tr
                     key={game.id}
-                    className="border-b border-gray-700 hover:bg-gray-800"
+                    className="hover:bg-slate-800/50 transition-colors"
                   >
-                    <td className="py-3 px-4 capitalize">
+                    <td className="py-3 px-4 text-slate-200">
                       {game.opponentType === 'ai' ? 'Robot' : 'Human'}
                     </td>
                     <td
                       className={`py-3 px-4 capitalize font-semibold ${
                         game.result === 'win'
-                          ? 'text-green-400'
+                          ? 'text-emerald-400'
                           : game.result === 'loss'
                             ? 'text-red-400'
-                            : 'text-yellow-400'
+                            : 'text-amber-400'
                       }`}
                     >
                       {game.result}
                     </td>
-                    <td className="py-3 px-4 text-gray-400">
+                    <td className="py-3 px-4 text-slate-400 font-notation">
                       {game.formattedDate}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={3} className="text-center py-6 text-gray-500">
-                    No games played yet.
+                  <td colSpan={3} className="text-center py-8 text-slate-500">
+                    No matches saved yet. Play a game to record your progress.
                   </td>
                 </tr>
               )}

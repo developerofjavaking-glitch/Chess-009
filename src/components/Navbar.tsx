@@ -1,77 +1,107 @@
 import React from 'react';
+import { ChessKidLogo } from './ChessKidLogo.tsx';
 import { playSound } from '../chess/sounds.ts';
 
 interface NavbarProps {
   isLoggedIn: boolean;
+  currentPath: string;
   soundMuted: boolean;
-  onToggleSound: () => void;
   onNavigate: (path: string) => void;
   onLogout: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   isLoggedIn,
+  currentPath,
   soundMuted,
-  onToggleSound,
   onNavigate,
   onLogout,
 }) => {
+  const isHome = currentPath === '/' || currentPath === '/index.php';
+  const isGame = currentPath.startsWith('/game');
+  const isProfile = currentPath.startsWith('/profile');
+
   return (
-    <nav className="bg-gray-900 p-4 shadow-lg">
-      <div className="container mx-auto flex justify-between items-center">
+    <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        {/* Zone 1: Brand wordmark */}
         <button
           type="button"
           onClick={() => {
             playSound('ui-click', soundMuted);
             onNavigate('/');
           }}
-          className="text-2xl font-bold text-white tracking-wider cursor-pointer"
+          className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-lg whitespace-nowrap shrink-0"
         >
-          <i className="fa-solid fa-chess mr-2" />
-          CheckMate Web
+          <ChessKidLogo size="sm" />
         </button>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              onToggleSound();
-            }}
-            aria-label={soundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-            title={soundMuted ? 'Unmute sounds' : 'Mute sounds'}
-            className="text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium cursor-pointer"
-          >
-            <i
-              className={`fa-solid ${
-                soundMuted ? 'fa-volume-xmark text-red-400' : 'fa-volume-high text-green-400'
+
+        {/* Zone 2: Clean single-line navigation links */}
+        {isLoggedIn ? (
+          <nav className="flex items-center gap-6 text-sm font-medium">
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/');
+              }}
+              className={`whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer ${
+                isHome
+                  ? 'text-white underline underline-offset-8 decoration-emerald-400 decoration-2'
+                  : 'text-slate-300 hover:text-white'
               }`}
-            />
-          </button>
+            >
+              Arena
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/game?mode=ai');
+              }}
+              className={`whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer ${
+                isGame
+                  ? 'text-white underline underline-offset-8 decoration-emerald-400 decoration-2'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Play Match
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onNavigate('/profile');
+              }}
+              className={`whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer ${
+                isProfile
+                  ? 'text-white underline underline-offset-8 decoration-emerald-400 decoration-2'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Profile
+            </button>
+          </nav>
+        ) : (
+          <div />
+        )}
+
+        {/* Zone 3: Single primary action */}
+        <div className="flex items-center shrink-0">
           {isLoggedIn && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('ui-click', soundMuted);
-                  onNavigate('/profile');
-                }}
-                className="text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium cursor-pointer"
-              >
-                Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('ui-click', soundMuted);
-                  onLogout();
-                }}
-                className="text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium cursor-pointer"
-              >
-                Logout
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('ui-click', soundMuted);
+                onLogout();
+              }}
+              className="px-4 py-2 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Sign Out
+            </button>
           )}
         </div>
       </div>
-    </nav>
+    </header>
   );
 };

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="shieldBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="goldEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <path d="M32 4L10 12v18c0 14.4 9.4 27.2 22 31 12.6-3.8 22-16.6 22-31V12L32 4z" fill="url(#shieldBg)" stroke="#334155" stroke-width="2.5" />
+  <path d="M22 18l5 4 5-6 5 6 5-4-2 8H24l-2-8z" fill="url(#goldEmerald)" />
+  <path d="M24 29h15c2 0 4 1.8 4 4v2l-5 1.5c1.5 2.5 2 6 1.5 10.5H23c0-4.5 1.5-8 4-10.5l-5-1.5v-2.5c0-2 1-3.5 2-3.5z" fill="url(#goldEmerald)" />
+  <rect x="21" y="48" width="22" height="4" rx="1.5" fill="url(#goldEmerald)" />
+</svg>

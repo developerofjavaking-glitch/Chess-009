@@ -1,8 +1,113 @@
 @import "tailwindcss";
 
-body {
-  background-color: #1a202c;
-  color: #e2e8f0;
-  user-select: none;
-  -webkit-user-select: none;
+@layer base {
+  body {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-color: #0f172a;
+    color: #f1f5f9;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+
+  .font-notation {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes ckPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ckPieceArrive {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.84) translateY(-4px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ckModalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ckCaptureRipple {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes ckCheckGlow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.02);
+  }
+}
+
+.animate-page-enter {
+  animation: ckPageEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-piece-arrive {
+  animation: ckPieceArrive 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-pop {
+  animation: ckModalPop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-capture-ripple {
+  animation: ckCaptureRipple 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-check-glow {
+  animation: ckCheckGlow 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-enter,
+  .animate-piece-arrive,
+  .animate-modal-pop,
+  .animate-capture-ripple,
+  .animate-check-glow {
+    animation: none;
+  }
 }

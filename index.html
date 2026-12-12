@@ -3,22 +3,77 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CheckMate Web</title>
+    <title>ChessKid – Play Chess Online vs. AI &amp; Friends</title>
     <meta
       name="description"
-      content="A chess web application featuring Play vs. Robot (AI), Play vs. Human (hotseat), player accounts with match history, and an admin panel."
+      content="Play ChessKid online against an intelligent AI bot or challenge friends in hotseat mode with live sound effects, legal move hints, and match history tracking."
     />
-    <meta property="og:title" content="CheckMate Web" />
+    <meta name="theme-color" content="#0f172a" />
+
+    <!-- Favicons & App Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/chesskid-logo.jpg" />
+
+    <!-- OpenGraph Social Share Card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ChessKid" />
+    <meta
+      property="og:title"
+      content="ChessKid – Play Chess Online vs. AI &amp; Friends"
+    />
     <meta
       property="og:description"
-      content="A chess web application featuring Play vs. Robot (AI), Play vs. Human (hotseat), player accounts with match history, and an admin panel."
+      content="Play ChessKid online against an intelligent AI bot or challenge friends in hotseat mode with live sound effects, legal move hints, and match history tracking."
+    />
+    <meta property="og:image" content="/chesskid-og.jpg" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
+    <meta property="og:image:alt" content="ChessKid tournament chessboard and emblem" />
+    <meta property="og:logo" content="/chesskid-logo.jpg" />
+
+    <!-- Twitter / X Social Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="ChessKid – Play Chess Online vs. AI &amp; Friends"
+    />
+    <meta
+      name="twitter:description"
+      content="Play ChessKid online against an intelligent AI bot or challenge friends in hotseat mode with live sound effects, legal move hints, and match history tracking."
+    />
+    <meta name="twitter:image" content="/chesskid-og.jpg" />
+
+    <!-- Schema.org Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "ChessKid",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "All",
+        "description": "Play ChessKid online against an intelligent AI bot or challenge friends in hotseat mode with live sound effects, legal move hints, and match history tracking.",
+        "image": "/chesskid-og.jpg",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+
+    <!-- Fonts (Outfit Display + Plus Jakarta Sans Body + JetBrains Mono Notation) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
     />
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
     />
   </head>
-  <body class="antialiased bg-[#1a202c] text-[#e2e8f0]">
+  <body class="antialiased bg-[#0f172a] text-slate-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
